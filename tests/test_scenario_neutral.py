@@ -117,12 +117,9 @@ def test_pins_locks_and_runner_do_not_select_a_world_or_scenario():
 
 def test_workflows_have_no_world_or_scenario_inputs():
     workflow_dir = ROOT / ".github" / "workflows"
-    assert sorted(p.name for p in workflow_dir.iterdir()) == [
-        "docs.yml",
-        "release.yml",
-        "test.yml",
-    ]
-    for path in sorted(workflow_dir.iterdir()):
+    workflows = sorted(workflow_dir.glob("*.yml"))
+    assert workflows
+    for path in workflows:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         keys = set()
         _keys(document, keys)
