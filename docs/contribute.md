@@ -65,7 +65,8 @@ Release builds the tagged wheel and source archive, tests clean installs, and
 publishes the original files and SHA-256 manifest in the immutable GitHub
 release. The usual manual deploy runs after that assembly. An independent
 relay verifies the exact Test and Release attempts and queues the PyPI
-receiver. The receiver verifies the same assets and clean-installs them again
+receiver. The released shared Guidelines action verifies the original assets,
+and the receiver clean-installs them again
 before handing the unchanged bytes to PyPI Trusted Publishing.
 
 The Python package still uses the robot inputs from the corresponding tagged

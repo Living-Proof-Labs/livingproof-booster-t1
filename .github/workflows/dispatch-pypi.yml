@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Queue Booster T1 PyPI publication
 run-name: >-
-  T1 PyPI handoff ${{ github.event.workflow_run.head_sha }}
+  PyPI relay ${{ github.event.workflow_run.head_sha }}
   (Release ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})
 on:
   workflow_run:
@@ -26,19 +26,17 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.identify.outputs.tag }}
+      source-sha: ${{ steps.identify.outputs.source-sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Authenticate original Test, Release assembly, and immutable package assets
-        id: identify
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
-          RELEASE_ID: ${{ github.event.workflow_run.id }}
-          RELEASE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python3 tools/pypi_handoff.py discover
+      - id: identify
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          mode: discover
+          distribution: livingproof-booster-t1
   queue:
     needs: identify
     if: needs.identify.outputs.tag != ''
@@ -51,8 +49,8 @@ jobs:
       group: t1-queue-pypi-${{ needs.identify.outputs.tag }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/dispatch-pypi@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/dispatch-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
           source-event: split-release
-          source-sha: ${{ github.event.workflow_run.head_sha }}
+          source-sha: ${{ needs.identify.outputs.source-sha }}
           tag: ${{ needs.identify.outputs.tag }}

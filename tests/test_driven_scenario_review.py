@@ -8,7 +8,6 @@ no scenario or world and freezes no version (scenario-neutral search, Renovate b
 """
 
 import hashlib
-import importlib.metadata
 import json
 from pathlib import Path
 
@@ -16,7 +15,7 @@ import livingproof_sim_mujoco
 import pytest
 from livingproof_sim_mujoco import evidence
 
-from declared_sources import parameters_source
+from declared_sources import parameters_source, runner_release
 from lpl_t1 import ROOT
 from lpl_t1.adapter import ROBOT
 
@@ -27,12 +26,6 @@ CONFIGURATIONS = [c["name"] for c in MANIFEST["configurations"]]
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _runner() -> dict:
-    dist = importlib.metadata.distribution("livingproof-sim-mujoco")
-    commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-    return {"tag": f"v{dist.version}", "commit": commit}
 
 
 def _driven() -> tuple[str, dict, dict]:
@@ -89,7 +82,7 @@ def _run(
                 "sha256": _sha(ROOT / conf["path"]),
             }
         ],
-        "releases": {"runner": _runner(), "specs": specs},
+        "releases": {"runner": runner_release(), "specs": specs},
         "sources": {"parameters": parameters_source(_parameters_file(scenario))},
     }
     tmp_path.mkdir(parents=True, exist_ok=True)

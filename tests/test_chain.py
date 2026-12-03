@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Adapter entry point, configuration profiles, and the released simulator pin.
+"""Adapter entry point, configuration profiles, and workflow boundaries.
 
 Integration pins (scenario, world, verifier, reporter) live in
 livingproof-verification. This package does not publish them and does not grade.
@@ -7,7 +7,6 @@ livingproof-verification. This package does not publish them and does not grade.
 
 import importlib
 import json
-import re
 import tomllib
 from pathlib import Path
 
@@ -30,17 +29,6 @@ def test_configurations_match_the_published_profiles():
         assert profile["robot"] == robot["id"]
         assert profile["version"] == "1.0.0"
         assert profile["format"] == "livingproof-configuration-profile/0.1"
-
-
-def test_runner_pin_is_a_released_tag():
-    """The simulator dependency is a release tag. It is not a branch, a pull request, or a raw commit."""
-    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    source = pyproject["tool"]["uv"]["sources"]["livingproof-sim-mujoco"]
-    tag = source["tag"]
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", tag)
-    assert "branch" not in source and "rev" not in source
-    uv_lock = (ROOT / "uv.lock").read_text()
-    assert re.search(rf"livingproof-sim-mujoco\.git\?tag={tag}#[0-9a-f]{{40}}", uv_lock)
 
 
 def test_adapter_scene_is_the_published_model():

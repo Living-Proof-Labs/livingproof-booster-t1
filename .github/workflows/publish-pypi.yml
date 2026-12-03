@@ -34,13 +34,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Authenticate and stage only the original immutable release bytes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          RELAY_ID: ${{ inputs.release_run_id }}
-        run: python3 tools/pypi_handoff.py stage pypi-dist
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          mode: stage
+          distribution: livingproof-booster-t1
+          tag: ${{ inputs.release_tag }}
+          source-sha: ${{ inputs.source_sha }}
+          relay-run-id: ${{ inputs.release_run_id }}
+      - name: Seal the shared-authenticated original bytes before install tests
+        id: seal
+        working-directory: pypi-dist
+        run: |
+          set -euo pipefail
+          {
+            echo 'checksums<<CHECKSUMS'
+            sha256sum -- *.whl *.tar.gz
+            echo CHECKSUMS
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.source_sha }}
@@ -50,7 +60,7 @@ jobs:
         with:
           version: '0.13.6'
           python-version: '3.12'
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
           packages-dir: pypi-dist/
       - name: Clean-install each original distribution against its exact tagged lock
@@ -60,15 +70,13 @@ jobs:
         run: |
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
           bash tools/check_python_distributions.sh source pypi-dist "${RELEASE_TAG#v}"
-      - name: Seal the tested bytes
-        id: seal
+      - name: Recheck the original seal before transferring the artifacts
+        working-directory: pypi-dist
+        env:
+          CHECKSUMS: ${{ steps.seal.outputs.checksums }}
         run: |
-          {
-            echo 'checksums<<CHECKSUMS'
-            cd pypi-dist
-            sha256sum -- *.whl *.tar.gz
-            echo CHECKSUMS
-          } >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"
       - id: retain
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -95,7 +103,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
           path: pypi-dist/
           merge-multiple: true
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

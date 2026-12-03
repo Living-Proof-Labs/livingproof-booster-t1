@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Release
 run-name: >-
-  T1 release ${{ github.event.workflow_run.head_sha }}
+  PyPI release ${{ github.event.workflow_run.head_sha }}
   (Test ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})
 on:
   workflow_run:
@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
+      checksums: ${{ steps.seal.outputs.checksums }}
       artifact-id: ${{ steps.retain.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -46,7 +47,7 @@ jobs:
         with:
           version: '0.13.6'
           python-version: '3.12'
-      - name: Build and test both exact tagged archives
+      - name: Build both exact tagged archives
         env:
           TAG: ${{ needs.release.outputs.git-tag }}
           VERSION: ${{ needs.release.outputs.version }}
@@ -56,13 +57,36 @@ jobs:
           test "$TAG" = "v$VERSION"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
-          python3 tools/pypi_handoff.py registry uv.lock
           uv build --wheel --sdist --no-sources --out-dir dist
-          bash tools/check_python_distributions.sh "$PWD" "$PWD/dist" "$VERSION"
-          (cd dist && LC_ALL=C sha256sum -- *.whl *.tar.gz > SHA256SUMS)
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - name: Seal the freshly built archives before install tests
+        id: seal
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=(*.whl)
+          sources=(*.tar.gz)
+          [[ ${#wheels[@]} == 1 && ${#sources[@]} == 1 ]]
+          {
+            echo 'checksums<<CHECKSUMS'
+            sha256sum -- "${wheels[0]}" "${sources[0]}"
+            echo CHECKSUMS
+          } >> "$GITHUB_OUTPUT"
+      - name: Clean-install and test the sealed archives
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: bash tools/check_python_distributions.sh "$PWD" "$PWD/dist" "$VERSION"
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
           packages-dir: dist/
+      - name: Recheck the pre-test seal and retain it as the original manifest
+        working-directory: dist
+        env:
+          CHECKSUMS: ${{ steps.seal.outputs.checksums }}
+        run: |
+          set -euo pipefail
+          test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"
+          printf '%s\n' "$CHECKSUMS" > SHA256SUMS
       - id: retain
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -84,9 +108,15 @@ jobs:
           artifact-ids: ${{ needs.package.outputs.artifact-id }}
           path: dist/
           merge-multiple: true
-      - name: Verify the exact passed distribution files
-        run: cd dist && sha256sum --strict --check SHA256SUMS
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - name: Verify the transfer against the original package seal
+        working-directory: dist
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.checksums }}
+        run: |
+          set -euo pipefail
+          test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"
+          printf '%s\n' "$CHECKSUMS" | cmp - SHA256SUMS
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           assets: dist/*.whl dist/*.tar.gz dist/SHA256SUMS

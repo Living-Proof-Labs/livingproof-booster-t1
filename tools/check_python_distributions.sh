@@ -9,7 +9,21 @@ version="$3"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
 
-python3 "$(dirname "$0")/pypi_handoff.py" registry "$source/uv.lock"
+python3 - "$source/uv.lock" <<'PYTHON'
+from pathlib import Path
+import sys
+import tomllib
+
+lock = tomllib.loads(Path(sys.argv[1]).read_text())
+public = "https://pypi.org/simple"
+cpu = "https://download.pytorch.org/whl/cpu"
+for package in lock["package"]:
+    if package["name"] == "livingproof-booster-t1":
+        continue
+    expected = {cpu} if package["name"] == "torch" else {public}
+    if package["source"].get("registry") not in expected:
+        raise SystemExit(f"Unexpected registry source for {package['name']} in the tagged lock")
+PYTHON
 for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_booster_t1-$version.tar.gz"; do
   envdir="$(mktemp -d "$temp/venv.XXXXXX")"
   UV_PROJECT_ENVIRONMENT="$envdir" uv sync --project "$source" --locked --no-dev --no-install-project

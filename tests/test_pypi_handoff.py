@@ -1,155 +1,139 @@
 # SPDX-License-Identifier: Apache-2.0
-import importlib.util
-import io
-from pathlib import Path
+"""Booster T1 wires the released shared proof to its protected package pipeline."""
 
-import pytest
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("pypi_handoff", ROOT / "tools/pypi_handoff.py")
-handoff = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(handoff)
-
-SHA = "e" * 40
-REPO_ID = "73"
-TAG = "v2.3.47"
-RELAY_PATH = "actions/runs/300/attempts/1"
-RELEASE_PATH = "actions/runs/200/attempts/3"
-TEST_PATH = "actions/runs/100/attempts/2"
-ASSETS = f"releases/tags/{TAG}"
-JOBS = "/jobs?per_page=100"
+SHARED = "Living-Proof-Labs/collaboration-guidelines/.github/actions/"
+PIN = "66bdb686e0103c3357a579f2e002b17853cf8a87"
 
 
-def sample():
-    def run(run_id, attempt, path, event, title=""):
-        return {
-            "id": run_id,
-            "run_attempt": attempt,
-            "path": path,
-            "event": event,
-            "head_branch": "main",
-            "head_sha": SHA,
-            "head_repository": {"full_name": handoff.REPO, "id": int(REPO_ID)},
-            "status": "completed",
-            "conclusion": "success",
-            "display_title": title,
-        }
-
-    def jobs(name, run_id, attempt):
-        return {
-            "total_count": 1,
-            "jobs": [
-                {
-                    "name": name,
-                    "run_id": run_id,
-                    "run_attempt": attempt,
-                    "head_sha": SHA,
-                    "status": "completed",
-                    "conclusion": "success",
-                    "started_at": "2026-12-02T00:00:00Z",
-                    "completed_at": "2026-12-02T00:10:00Z",
-                }
-            ],
-        }
-
-    names = handoff.package_names(TAG)
-    files = {name: name.encode() for name in names}
-    files["SHA256SUMS"] = "".join(
-        f"{handoff.digest(files[name])}  {name}\n" for name in sorted(names)
-    ).encode()
-    paths = {
-        RELAY_PATH: run(
-            300, 1, handoff.RELAY, "workflow_run", f"T1 PyPI handoff {SHA} (Release 200:3)"
-        ),
-        RELEASE_PATH: run(
-            200, 3, handoff.RELEASE, "workflow_run", f"T1 release {SHA} (Test 100:2)"
-        ),
-        TEST_PATH: run(100, 2, handoff.TEST, "push"),
-        RELEASE_PATH + JOBS: jobs("assemble", 200, 3),
-        TEST_PATH + JOBS: jobs("Robot verification gate", 100, 2),
-        ASSETS: {
-            "tag_name": TAG,
-            "immutable": True,
-            "draft": False,
-            "prerelease": False,
-            "published_at": "2026-12-02T00:05:00Z",
-            "assets": [
-                {"name": n, "size": len(body), "digest": "sha256:" + handoff.digest(body)}
-                for n, body in files.items()
-            ],
-        },
-    }
-    return paths, files
+def workflow(name):
+    return yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())
 
 
-def git(*args):
-    return {"ls-tree": f"{handoff.RELAY}\n{handoff.RECEIVER}", "rev-parse": SHA, "tag": TAG}.get(
-        args[0], ""
+def shared_step(job, action):
+    (step,) = [s for s in job["steps"] if s.get("uses") == f"{SHARED}{action}@{PIN}"]
+    return step
+
+
+def test_release_build_attaches_only_tested_tagged_assets():
+    release = workflow("release")
+    assert release["run-name"] == (
+        "PyPI release ${{ github.event.workflow_run.head_sha }} "
+        "(Test ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})"
     )
-
-
-def test_split_sender_and_receiver_check_exact_attempts_and_original_bytes(tmp_path):
-    paths, files = sample()
-    paths[RELEASE_PATH]["conclusion"] = "failure"  # optional Pages failed; assembly succeeded
-    assert handoff.discover(paths.__getitem__, git, REPO_ID, "200", "3", SHA) == TAG
-    assets = handoff.receive(paths.__getitem__, git, REPO_ID, "300", TAG, SHA, SHA)
-    output = tmp_path / "packages"
-
-    def read(url, timeout):
-        assert url.startswith(f"https://github.com/{handoff.REPO}/releases/download/{TAG}/")
-        return io.BytesIO(files[url.rsplit("/", 1)[1]])
-
-    handoff.stage(assets, TAG, output, read)
-    assert {f.name: f.read_bytes() for f in output.iterdir()} == {
-        name: data for name, data in files.items() if name != "SHA256SUMS"
-    }
-    name = handoff.package_names(TAG)[0]
-    files[name] = b"wrong release bytes"
-    with pytest.raises(ValueError, match="did not match"):
-        handoff.stage(assets, TAG, tmp_path / "bad", read)
-
-
-@pytest.mark.parametrize(
-    ("path", "key", "value"),
-    [
-        (RELEASE_PATH, "run_attempt", 4),
-        (RELEASE_PATH, "path", handoff.TEST),
-        (TEST_PATH, "head_sha", "f" * 40),
-        (TEST_PATH, "event", "pull_request"),
-        (TEST_PATH, "conclusion", "failure"),
-        (TEST_PATH + JOBS, "total_count", 2),
-        (RELEASE_PATH + JOBS, "jobs", []),
-        (RELAY_PATH, "display_title", f"T1 PyPI handoff {SHA} (Release 200:4)"),
-        (ASSETS, "published_at", "2026-12-02T00:15:00Z"),
-        (ASSETS, "immutable", False),
-    ],
-)
-def test_refuses_crossed_release_or_native_evidence(path, key, value):
-    paths, _ = sample()
-    paths[path][key] = value
-    with pytest.raises((ValueError, KeyError)):
-        handoff.receive(paths.__getitem__, git, REPO_ID, "300", TAG, SHA, SHA)
-
-
-def test_old_or_no_new_release_does_not_dispatch():
-    paths, _ = sample()
-    assert handoff.discover(None, lambda *_: "", REPO_ID, "200", "3", SHA) == ""
-    paths[RELEASE_PATH + JOBS]["jobs"][0]["conclusion"] = "skipped"
-    assert handoff.discover(paths.__getitem__, git, REPO_ID, "200", "3", SHA) == ""
-
-
-def test_published_solely_from_output_sealed_by_read_only_prepare():
-    workflow = yaml.safe_load((ROOT / handoff.RECEIVER).read_text())
-    jobs = workflow["jobs"]
-    assert jobs["prepare"]["permissions"] == {"actions": "read", "contents": "read"}
-    assert jobs["publish"]["permissions"] == {"id-token": "write"}
-    assert jobs["publish"]["environment"] == "pypi"
+    package, assemble = (release["jobs"][n] for n in ("package", "assemble"))
+    assert package["needs"] == "release" and "permissions" not in package
+    assert "refs/tags/$TAG^{commit}" in package["steps"][2]["run"]
+    assert "uv build" in package["steps"][2]["run"]
+    assert package["steps"][3]["id"] == "seal"
+    assert "check_python_distributions.sh" in package["steps"][4]["run"]
+    assert package["steps"][-2]["env"]["CHECKSUMS"] == "${{ steps.seal.outputs.checksums }}"
+    assert 'test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"' in package["steps"][-2]["run"]
+    assert package["outputs"]["checksums"] == "${{ steps.seal.outputs.checksums }}"
+    assert shared_step(package, "check-pypi-metadata")["with"] == {"packages-dir": "dist/"}
+    assert assemble["needs"] == ["release", "package"]
+    assert assemble["permissions"] == {"contents": "write"}
     assert (
-        "github-actions[bot]" in jobs["prepare"]["if"]
-        and "github.ref_protected" in jobs["publish"]["if"]
+        assemble["steps"][0]["with"]["artifact-ids"] == "${{ needs.package.outputs.artifact-id }}"
     )
-    steps = jobs["publish"]["steps"]
-    assert "artifact-ids" in steps[0]["with"]
-    assert "/verify-pypi@" in steps[1]["uses"] and "checksums" in steps[1]["with"]
+    assert shared_step(assemble, "publish-draft-release")["with"]["asset-policy"] == "strict"
+
+
+def test_relay_dispatches_only_discovered_outputs_and_cannot_upload():
+    relay = workflow("dispatch-pypi")
+    assert relay["run-name"] == (
+        "PyPI relay ${{ github.event.workflow_run.head_sha }} "
+        "(Release ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})"
+    )
+    trigger = relay.get("on", relay.get(True))
+    assert trigger == {
+        "workflow_run": {"workflows": ["Release"], "types": ["completed"], "branches": ["main"]}
+    }
+    identify, queue = (relay["jobs"][n] for n in ("identify", "queue"))
+    assert identify["permissions"] == {"actions": "read", "contents": "read"}
+    assert shared_step(identify, "split-pypi-proof")["with"] == {
+        "mode": "discover",
+        "distribution": "livingproof-booster-t1",
+    }
+    assert queue["permissions"] == {"actions": "write", "contents": "read"}
+    assert queue["needs"] == "identify"
+    assert queue["if"] == "needs.identify.outputs.tag != ''"
+    assert shared_step(queue, "dispatch-pypi")["with"] == {
+        "source-event": "split-release",
+        "source-sha": "${{ needs.identify.outputs.source-sha }}",
+        "tag": "${{ needs.identify.outputs.tag }}",
+    }
+
+
+def test_publication_is_only_from_receiver_proof_and_tested_artifact():
+    jobs = workflow("publish-pypi")["jobs"]
+    prepare, publish = jobs["prepare"], jobs["publish"]
+    assert prepare["permissions"] == {"actions": "read", "contents": "read"}
+    assert publish["permissions"] == {"id-token": "write"}
+    assert publish["environment"] == "pypi"
+    assert publish["needs"] == "prepare"
+    assert "github-actions[bot]" in prepare["if"] and "github.ref_protected" in publish["if"]
+    assert shared_step(prepare, "split-pypi-proof")["with"] == {
+        "mode": "stage",
+        "distribution": "livingproof-booster-t1",
+        "tag": "${{ inputs.release_tag }}",
+        "source-sha": "${{ inputs.source_sha }}",
+        "relay-run-id": "${{ inputs.release_run_id }}",
+    }
+    proof = shared_step(prepare, "split-pypi-proof")
+    assert prepare["steps"][prepare["steps"].index(proof) + 1]["id"] == "seal"
+    assert prepare["outputs"]["checksums"] == "${{ steps.seal.outputs.checksums }}"
+    smoke = next(
+        i
+        for i, s in enumerate(prepare["steps"])
+        if "check_python_distributions.sh" in s.get("run", "")
+    )
+    assert prepare["steps"][smoke + 1]["env"]["CHECKSUMS"] == "${{ steps.seal.outputs.checksums }}"
+    assert (
+        'test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"' in prepare["steps"][smoke + 1]["run"]
+    )
+    assert shared_step(prepare, "check-pypi-metadata")["with"] == {"packages-dir": "pypi-dist/"}
+    steps = publish["steps"]
+    assert steps[0]["with"]["artifact-ids"] == "${{ needs.prepare.outputs.artifact-id }}"
+    assert shared_step(publish, "verify-pypi") is steps[1]
+    assert steps[1]["with"]["checksums"] == "${{ needs.prepare.outputs.checksums }}"
     assert steps[2]["uses"].startswith("pypa/gh-action-pypi-publish@")
+
+
+def test_build_and_receiver_rechecks_refuse_changed_or_extra_archives(tmp_path):
+    release_package = workflow("release")["jobs"]["package"]
+    receiver = workflow("publish-pypi")["jobs"]["prepare"]
+    rechecks = [job["steps"][-2]["run"] for job in (release_package, receiver)]
+    wheel = tmp_path / "example.whl"
+    source = tmp_path / "example.tar.gz"
+    source.write_bytes(b"original source")
+    extra = tmp_path / "unexpected.whl"
+    for script in rechecks:
+        wheel.write_bytes(b"original wheel")
+        seal = "\n".join(
+            f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
+            for path in (wheel, source)
+        )
+
+        def check():
+            return subprocess.run(
+                ["bash", "-e", "-o", "pipefail", "-c", script],
+                cwd=tmp_path,
+                env={**os.environ, "CHECKSUMS": seal},
+                capture_output=True,
+                check=False,
+            ).returncode
+
+        assert check() == 0
+        extra.write_bytes(b"an unexpected output")
+        assert check() != 0
+        extra.unlink()
+        wheel.write_bytes(b"changed after the seal")
+        assert check() != 0
