@@ -55,12 +55,24 @@ def test_adapter_scene_is_the_published_model():
     assert "scenario" not in settings and "world" not in settings
 
 
-def _assert_workflow_inputs_are_documentation_only(workflows):
-    assert sorted(workflows) == ["docs.yml", "release.yml", "test.yml"]
+def _assert_workflow_inputs_are_delivery_only(workflows):
+    assert set(workflows) == {
+        "docs.yml",
+        "test.yml",
+        "release.yml",
+        "dispatch-pypi.yml",
+        "publish-pypi.yml",
+    }
     for name, text in workflows.items():
         document = yaml.safe_load(text)
         triggers = document.get("on", document.get(True))
         assert "pull-requests:" not in text
+        if name == "publish-pypi.yml":
+            assert set(triggers) == {"workflow_dispatch"}
+            inputs = triggers["workflow_dispatch"]["inputs"]
+            assert set(inputs) == {"release_tag", "source_sha", "release_run_id"}
+            assert all(item["required"] and item["type"] == "string" for item in inputs.values())
+            continue
         if name != "docs.yml":
             assert "workflow_call" not in triggers
             assert "workflow_dispatch" not in triggers
@@ -84,7 +96,7 @@ def _assert_workflow_inputs_are_documentation_only(workflows):
 
 def test_workflows_do_not_select_a_scenario():
     workflows = {path.name: path.read_text() for path in (ROOT / ".github/workflows").iterdir()}
-    _assert_workflow_inputs_are_documentation_only(workflows)
+    _assert_workflow_inputs_are_delivery_only(workflows)
     assert not (ROOT / "verification.lock.json").exists()
     assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()
     assert not (ROOT / "src/lpl_t1/fetch.py").exists()
@@ -131,4 +143,4 @@ def test_workflow_boundary_rejects_integration_inputs(filename, trigger, field):
     inputs[field] = {"required": True, "type": "string"}
     workflows[filename] = yaml.safe_dump(document)
     with pytest.raises(AssertionError):
-        _assert_workflow_inputs_are_documentation_only(workflows)
+        _assert_workflow_inputs_are_delivery_only(workflows)

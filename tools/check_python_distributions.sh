@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Smoke both original archives with the pinned CPU environment and tagged robot inputs.
+set -euo pipefail
+source="$(realpath "$1")"
+dist="$(realpath "$2")"
+version="$3"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.dev[0-9]+)?$ ]]
+temp="$(mktemp -d)"
+trap 'rm -rf -- "$temp"' EXIT
+
+python3 "$(dirname "$0")/pypi_handoff.py" registry "$source/uv.lock"
+for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_booster_t1-$version.tar.gz"; do
+  envdir="$(mktemp -d "$temp/venv.XXXXXX")"
+  UV_PROJECT_ENVIRONMENT="$envdir" uv sync --project "$source" --locked --no-dev --no-install-project
+  uv pip install --python "$envdir/bin/python" --no-deps "$dist/$name"
+  uv pip check --python "$envdir/bin/python"
+  (cd "$temp" && "$envdir/bin/python" -I - "$source" "$version" <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+import sys
+
+from livingproof_sim_mujoco import pins
+from lpl_t1.adapter import T1
+import torch
+
+root = Path(sys.argv[1])
+assert version("livingproof-booster-t1") == sys.argv[2]
+assert torch.version.cuda is None
+pins.fetch(root)
+robot = T1()
+robot.root = root
+assert robot.id == "booster-t1"
+for profile in ("stock", "playground"):
+    assert robot.scene(profile).model.nbody > 1
+PY
+  )
+done

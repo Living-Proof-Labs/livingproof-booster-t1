@@ -150,6 +150,8 @@ def _eval_expr(expr: str, ctx: dict) -> bool:
 def _context(
     *,
     event_name: str = "workflow_run",
+    trigger_path: str = ".github/workflows/test.yml",
+    protected: bool = True,
     trigger_event: str = "push",
     head_branch: str = "main",
     head_repo: str = _REPO,
@@ -161,10 +163,12 @@ def _context(
         "github": {
             "event_name": event_name,
             "ref": "refs/heads/main",
+            "ref_protected": protected,
             "sha": sha,
             "repository": _REPO,
             "event": {
                 "workflow_run": {
+                    "path": trigger_path,
                     "event": trigger_event,
                     "head_branch": head_branch,
                     "head_repository": {"full_name": head_repo},
@@ -181,6 +185,8 @@ def _evaluate_release_gate_cases(expr: str) -> list[str]:
     if not _eval_expr(expr, _context()):
         problems.append("release job rejects a passing main push Test run on matching SHA")
     bad_cases = [
+        ("other workflow path", _context(trigger_path=".github/workflows/unrelated.yml")),
+        ("unprotected ref", _context(protected=False)),
         ("failed Test", _context(conclusion="failure")),
         ("cancelled Test", _context(conclusion="cancelled")),
         ("skipped Test", _context(conclusion="skipped")),

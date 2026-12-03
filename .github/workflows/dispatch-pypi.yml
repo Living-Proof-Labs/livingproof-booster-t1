@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Queue Booster T1 PyPI publication
+run-name: >-
+  T1 PyPI handoff ${{ github.event.workflow_run.head_sha }}
+  (Release ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+permissions: {}
+jobs:
+  identify:
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof-booster-t1' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.event == 'workflow_run' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.identify.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Authenticate original Test, Release assembly, and immutable package assets
+        id: identify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_ID: ${{ github.event.workflow_run.id }}
+          RELEASE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 tools/pypi_handoff.py discover
+  queue:
+    needs: identify
+    if: needs.identify.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    concurrency:
+      group: t1-queue-pypi-${{ needs.identify.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/dispatch-pypi@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+        with:
+          source-event: split-release
+          source-sha: ${{ github.event.workflow_run.head_sha }}
+          tag: ${{ needs.identify.outputs.tag }}

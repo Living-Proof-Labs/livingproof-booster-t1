@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Release
+run-name: >-
+  T1 release ${{ github.event.workflow_run.head_sha }}
+  (Test ${{ github.event.workflow_run.id }}:${{ github.event.workflow_run.run_attempt }})
 on:
   workflow_run:
     workflows: [Test]
@@ -9,11 +12,11 @@ permissions:
   contents: read
 jobs:
   release:
-    # semantic-release.yml@v3.0.0 analyzes conventional commits, then tags
-    # v${version} and publishes a GitHub release. It does not write a version
-    # into pyproject.toml.
     if: >-
+      github.repository == 'Living-Proof-Labs/livingproof-booster-t1' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
       github.event_name == 'workflow_run' &&
+      github.event.workflow_run.path == '.github/workflows/test.yml' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -22,9 +25,75 @@ jobs:
     permissions:
       contents: write
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.17.0
-  deploy-manual:
+    with:
+      draft-release: true
+  package:
     needs: release
-    if: needs.release.outputs.published == 'true'
+    if: >-
+      needs.release.outputs.draft-created == 'true' &&
+      needs.release.outputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.retain.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          version: '0.13.6'
+          python-version: '3.12'
+      - name: Build and test both exact tagged archives
+        env:
+          TAG: ${{ needs.release.outputs.git-tag }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$TAG" = "v$VERSION"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          python3 tools/pypi_handoff.py registry uv.lock
+          uv build --wheel --sdist --no-sources --out-dir dist
+          bash tools/check_python_distributions.sh "$PWD" "$PWD/dist" "$VERSION"
+          (cd dist && LC_ALL=C sha256sum -- *.whl *.tar.gz > SHA256SUMS)
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+        with:
+          packages-dir: dist/
+      - id: retain
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: t1-release-packages-${{ github.run_attempt }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+  assemble:
+    needs: [release, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          path: dist/
+          merge-multiple: true
+      - name: Verify the exact passed distribution files
+        run: cd dist && sha256sum --strict --check SHA256SUMS
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+        with:
+          tag: ${{ needs.release.outputs.git-tag }}
+          assets: dist/*.whl dist/*.tar.gz dist/SHA256SUMS
+          asset-policy: strict
+  deploy-manual:
+    needs: [release, assemble]
+    if: needs.assemble.result == 'success'
     permissions:
       contents: read
       pages: write

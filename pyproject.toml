@@ -2,6 +2,7 @@
 name = "livingproof-booster-t1"
 dynamic = ["version"]
 description = "Booster T1 robot package: pinned model, published controllers and the simulator adapter"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
