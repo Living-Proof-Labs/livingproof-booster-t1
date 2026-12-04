@@ -57,7 +57,7 @@ jobs:
           test "$TAG" = "v$VERSION"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
-          uv build --wheel --sdist --no-sources --out-dir dist
+          uv build --wheel --sdist --no-sources --no-create-gitignore --out-dir dist
       - name: Seal the freshly built archives before install tests
         id: seal
         working-directory: dist
