@@ -99,7 +99,8 @@ class ReleaseTests(unittest.TestCase):
             context["github"]["event"]["workflow_run"]["run_attempt"] = triggering_attempt
             self.assertTrue(_eval_expr(jobs["release"]["if"], context))
         self.assertNotIn("needs", jobs["release"])
-        self.assertEqual(jobs["deploy-manual"]["if"], "needs.release.outputs.published == 'true'")
+        self.assertEqual(jobs["deploy-manual"]["needs"], ["release", "assemble"])
+        self.assertEqual(jobs["deploy-manual"]["if"], "needs.assemble.result == 'success'")
 
     def test_deploy_retry_selects_the_retained_build_not_the_current_attempt(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())["jobs"]

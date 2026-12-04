@@ -40,10 +40,10 @@ again inside the existing Pages deployment lock. Old releases are not deployed
 over a newer main. A missing, draft, mutable, prerelease or mismatched release
 fails closed, including a bare tag left by failed publication.
 
-The existing **Release** writer recovery is unchanged. A writer retry is distinct
-from manual delivery recovery: the latter never calls semantic-release. If a
-release is already published and a Release rerun returns `published=false`, use
-**Repository manual** with its explicit tag to recover delivery.
+A **Release** writer retry is distinct from manual delivery recovery: the latter
+never calls semantic-release. If a release is already published, use
+**Repository manual** with its explicit tag to recover manual delivery without
+rebuilding or retagging the release.
 
 Each build uploads a separate Pages artifact, retained for 14 days. Deployment
 selects the successful build's recorded artifact name, including on deploy-only
@@ -57,3 +57,29 @@ manual dispatch to rebuild and test the bytes, without calling the writer.
 Historical tags without this builder are not backfilled. Adoption changes only
 future manual delivery; robot tests, source archives, package versions and release
 assets keep their existing boundaries.
+
+## Automatic Python publication
+
+After the native AMD64 and ARM64 checks succeed for a protected-main push,
+Release builds the tagged wheel and source archive, tests clean installs, and
+publishes the original files and SHA-256 manifest in the immutable GitHub
+release. The usual manual deploy runs after that assembly. An independent
+relay verifies the exact Test and Release attempts and queues the PyPI
+receiver. The released shared Guidelines action verifies the original assets,
+and the receiver clean-installs them again
+before handing the unchanged bytes to PyPI Trusted Publishing.
+
+The Python package still uses the robot inputs from the corresponding tagged
+source checkout. The clean-install check explicitly supplies that source and
+compiles both model profiles. It does not ship or change the upstream meshes,
+controllers, or files that describe a verification run.
+
+This path requires the reviewed registry lock from
+[#124](https://github.com/Living-Proof-Labs/livingproof-booster-t1/pull/124).
+Before enabling it, register the PyPI project `livingproof-booster-t1` with
+GitHub owner `Living-Proof-Labs`, repository `livingproof-booster-t1`,
+workflow `publish-pypi.yml`, and environment `pypi` restricted to protected
+main. Do not backfill existing releases. A failed PyPI run does not change its
+GitHub release: check the actual PyPI file set and hashes before using the
+original receiver run to recover. Do not rebuild the distributions or dispatch
+a new receiver by hand.

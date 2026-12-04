@@ -10,7 +10,7 @@ everything since the last tag in one version.
 
 Offline:
 - every workflow parses and the Test workflow keeps the push-on-main run that the gate needs;
-- the privileged `workflow_run` workflow stays a single call to the shared release workflow
+- the privileged `workflow_run` writer stays a call to the shared release workflow
   (no steps, no secrets, no cancel-in-progress, minimal permissions);
 - the real `if:` is evaluated over a timeline of pushes and Test completions.
 LIVINGPROOF_NETWORK=1 also checks the pinned shared workflow still checks out GITHUB_SHA
@@ -113,6 +113,7 @@ def release_if() -> str:
 def completion(*, tip: str, tested: str, conclusion: str = "success", **overrides: str) -> dict:
     """The github context of the Release run that a completed Test run starts."""
     run = {
+        "path": ".github/workflows/test.yml",
         "event": "push",
         "head_branch": "main",
         "head_repository": {"full_name": REPO},
@@ -124,6 +125,7 @@ def completion(*, tip: str, tested: str, conclusion: str = "success", **override
         "github": {
             "event_name": "workflow_run",
             "ref": "refs/heads/main",
+            "ref_protected": True,
             "sha": tip,  # workflow_run: last commit on the default branch
             "repository": REPO,
             "event": {"workflow_run": run},
@@ -249,7 +251,7 @@ def test_release_workflow_is_one_privileged_call_and_runs_no_repository_code() -
     doc = _load(RELEASE)
     assert doc["permissions"] == {"contents": "read"}
     jobs = doc["jobs"]
-    assert set(jobs) == {"release", "deploy-manual"}
+    assert set(jobs) == {"release", "package", "assemble", "deploy-manual"}
     name, job = "release", jobs["release"]
     assert jobs["deploy-manual"]["permissions"] == {
         "contents": "read",
@@ -259,7 +261,11 @@ def test_release_workflow_is_one_privileged_call_and_runs_no_repository_code() -
     assert "steps" not in job, "no steps: nothing from the repository runs with contents: write"
     assert job["permissions"] == {"contents": "write"}
     assert job["uses"].startswith(f"{GUIDELINES}/.github/workflows/semantic-release.yml@v")
-    assert not {"secrets", "with", "env", "continue-on-error", "needs"} & set(job), name
+    assert not {"secrets", "env", "continue-on-error", "needs"} & set(job), name
+    assert job["with"] == {"draft-release": True}
+    assert "permissions" not in jobs["package"]  # inherits read-only contents
+    assert jobs["assemble"]["permissions"] == {"contents": "write"}
+    assert all("checkout@" not in step.get("uses", "") for step in jobs["assemble"]["steps"])
     # A new Test run must never cancel a release that is already tagging.
     assert "concurrency" not in doc
     assert "cancel-in-progress" not in RELEASE.read_text(encoding="utf-8")
