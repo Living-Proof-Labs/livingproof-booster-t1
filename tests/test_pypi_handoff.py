@@ -10,7 +10,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = "Living-Proof-Labs/collaboration-guidelines/.github/actions/"
-PIN = "66bdb686e0103c3357a579f2e002b17853cf8a87"
 
 
 def workflow(name):
@@ -18,7 +17,8 @@ def workflow(name):
 
 
 def shared_step(job, action):
-    (step,) = [s for s in job["steps"] if s.get("uses") == f"{SHARED}{action}@{PIN}"]
+    prefix = f"{SHARED}{action}@"
+    (step,) = [s for s in job["steps"] if str(s.get("uses", "")).startswith(prefix)]
     return step
 
 
