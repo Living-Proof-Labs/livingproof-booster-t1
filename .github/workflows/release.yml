@@ -57,7 +57,8 @@ jobs:
           test "$TAG" = "v$VERSION"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
-          uv build --wheel --sdist --no-sources --no-create-gitignore --out-dir dist
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging \
+            uv build --wheel --sdist --no-sources --no-create-gitignore --out-dir dist
       - name: Seal the freshly built archives before install tests
         id: seal
         working-directory: dist
@@ -75,7 +76,9 @@ jobs:
       - name: Clean-install and test the sealed archives
         env:
           VERSION: ${{ needs.release.outputs.version }}
-        run: bash tools/check_python_distributions.sh "$PWD" "$PWD/dist" "$VERSION"
+        run: |
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging \
+            bash tools/check_python_distributions.sh . dist "$VERSION"
       - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@179c230099dc0a8516802ca2fd67f466c2a05818 # v9.18.5
         with:
           packages-dir: dist/

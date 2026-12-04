@@ -60,6 +60,8 @@ jobs:
         with:
           version: '0.13.6'
           python-version: '3.12'
+      # The runner's uv is only for the shared metadata action below; the archives are installed
+      # and run in the released shared Living Proof image.
       - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@179c230099dc0a8516802ca2fd67f466c2a05818 # v9.18.5
         with:
           packages-dir: pypi-dist/
@@ -69,7 +71,8 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
-          bash tools/check_python_distributions.sh source pypi-dist "${RELEASE_TAG#v}"
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging \
+            bash tools/check_python_distributions.sh source pypi-dist "${RELEASE_TAG#v}"
       - name: Recheck the original seal before transferring the artifacts
         working-directory: pypi-dist
         env:
