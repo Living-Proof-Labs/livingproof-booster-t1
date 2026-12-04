@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@6f6c5a771d8a6f054a60a6cfceb8759b3184281e # v9.18.3
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@646c9c8e0fb839567e9fe90a78a9f31ff226eb97 # v9.18.4
         with:
           mode: stage
           distribution: livingproof-booster-t1
@@ -60,7 +60,7 @@ jobs:
         with:
           version: '0.13.6'
           python-version: '3.12'
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@6f6c5a771d8a6f054a60a6cfceb8759b3184281e # v9.18.3
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@646c9c8e0fb839567e9fe90a78a9f31ff226eb97 # v9.18.4
         with:
           packages-dir: pypi-dist/
       - name: Clean-install each original distribution against its exact tagged lock
@@ -103,7 +103,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
           path: pypi-dist/
           merge-multiple: true
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@6f6c5a771d8a6f054a60a6cfceb8759b3184281e # v9.18.3
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@646c9c8e0fb839567e9fe90a78a9f31ff226eb97 # v9.18.4
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
