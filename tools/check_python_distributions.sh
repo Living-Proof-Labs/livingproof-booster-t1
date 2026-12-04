@@ -38,8 +38,15 @@ from livingproof_sim_mujoco import pins
 from lpl_t1.adapter import T1
 import torch
 
+import lpl_t1
+
 root = Path(sys.argv[1])
 assert version("livingproof-booster-t1") == sys.argv[2]
+# Both packages come from this fresh environment: not the checkout and not a copy bundled in the
+# image that runs the check.
+environment = Path(sys.prefix).resolve()
+for module in (lpl_t1, pins):
+    assert Path(module.__file__).resolve().is_relative_to(environment), module.__file__
 assert torch.version.cuda is None
 pins.fetch(root)
 robot = T1()

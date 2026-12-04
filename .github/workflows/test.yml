@@ -18,29 +18,34 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-    env:
-      MUJOCO_GL: osmesa
-      PYOPENGL_PLATFORM: osmesa
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0  # release tags, for the package version
-      - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libosmesa6
-      - name: Install uv
-        run: |
-          python3 -m pip install --user uv==0.13.6
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The tests, the build and the archive checks run in the released shared Living Proof image
+      # (see compose.yaml). The image supplies Python, uv and OSMesa on both architectures.
       - name: Sync the locked environment
-        run: uv sync --locked
+        run: docker compose run --rm --user "$(id -u):$(id -g)" packaging uv sync --locked
       - name: Ruff
         run: |
-          uv run --no-sync ruff check .
-          uv run --no-sync ruff format --check .
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync ruff check .
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync ruff format --check .
       - name: Test
-        run: uv run --no-sync pytest tests
+        run: docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync pytest tests
+      # The same build and archive checks the release and the PyPI receiver run, so a pull
+      # request proves that path on both architectures.
+      - name: Build both distributions
+        run: |
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging \
+            uv build --wheel --sdist --no-sources --no-create-gitignore --out-dir dist
+      - name: Check both distributions
+        run: |
+          version=$(basename dist/livingproof_booster_t1-*.tar.gz .tar.gz)
+          version=${version#livingproof_booster_t1-}
+          docker compose run --rm --user "$(id -u):$(id -g)" packaging \
+            bash tools/check_python_distributions.sh . dist "$version"
   verification-gate:
     name: Robot verification gate
     if: always()
