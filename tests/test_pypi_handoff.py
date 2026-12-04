@@ -32,6 +32,7 @@ def test_release_build_attaches_only_tested_tagged_assets():
     assert package["needs"] == "release" and "permissions" not in package
     assert "refs/tags/$TAG^{commit}" in package["steps"][2]["run"]
     assert "uv build" in package["steps"][2]["run"]
+    assert "--no-create-gitignore" in package["steps"][2]["run"].split()
     assert package["steps"][3]["id"] == "seal"
     assert "check_python_distributions.sh" in package["steps"][4]["run"]
     assert package["steps"][-2]["env"]["CHECKSUMS"] == "${{ steps.seal.outputs.checksums }}"
