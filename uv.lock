@@ -202,7 +202,7 @@ dev = [
 requires-dist = [
     { name = "imageio", extras = ["ffmpeg"], specifier = "==2.38.2" },
     { name = "jsonschema", specifier = "==4.26.0" },
-    { name = "livingproof-sim-mujoco", extras = ["media", "torch"], specifier = "==3.10.10" },
+    { name = "livingproof-sim-mujoco", extras = ["media", "torch"], specifier = "==3.10.15" },
     { name = "mujoco", specifier = "==3.17.0" },
     { name = "numpy", marker = "python_full_version < '3.12'", specifier = "==2.4.6" },
     { name = "numpy", marker = "python_full_version >= '3.12'", specifier = "==2.5.4" },
@@ -219,25 +219,25 @@ dev = [
 
 [[package]]
 name = "livingproof-common"
-version = "1.0.66"
+version = "1.0.71"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/49/ac/d8b68bc2e201afc8f6f8d54906e65a1bb1098520c6223a5ad749a8ea6455/livingproof_common-1.0.66.tar.gz", hash = "sha256:deb258fc9e50e35097b666619f112198b651e81d559453ce19e80f7d38eab0fa", size = 125993, upload-time = "2026-12-04T04:36:04.351Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/de/f416b50d42201a003a67342b860b7ab99a133dde255e1f202f2e92079d2a/livingproof_common-1.0.71.tar.gz", hash = "sha256:7c87052290451a0945a603abdd23694515c49f48eb16f149c763fe2a191212ed", size = 127736, upload-time = "2026-12-04T13:33:43.001Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/0d/c043ca085acd25f301d4b43ac2c7d61998f5298a2af89d0f14856b01ebd7/livingproof_common-1.0.66-py3-none-any.whl", hash = "sha256:65e9292167d5ffd78e3cfc0411fa07301b0380d7aae4d5a01e3f0e04cbb46deb", size = 10214, upload-time = "2026-12-04T04:36:03.292Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/f8/4ec064cd26115604e1ac8ce32b77246a005a64fbbf980a2bcc18b526ca7d/livingproof_common-1.0.71-py3-none-any.whl", hash = "sha256:b745a3e4469c6cbf04769a8e331f0e138346ab5e056ede9a5ab8cac9b078cf3d", size = 10215, upload-time = "2026-12-04T13:33:41.844Z" },
 ]
 
 [[package]]
 name = "livingproof-scenario-parameters"
-version = "3.3.3"
+version = "3.3.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b3/fb/4eac9c563b85b7cc8e3db6572fbd874264b2310c2a825461582a6d36091e/livingproof_scenario_parameters-3.3.3.tar.gz", hash = "sha256:b6bddbf4afce04145f3498a994bfc2cf55a8faee5fa34b47a839d8732b849eed", size = 15100, upload-time = "2026-12-04T07:17:25.099Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8b/d9/fca245a7d677b8d2511f334feba4e594cd7e49f04d81216544e9c646c46b/livingproof_scenario_parameters-3.3.4.tar.gz", hash = "sha256:4b9102d8caafe2791d0ce979ffa4bd4bdfa224fd0d4881c00302f1ae291a3a9d", size = 15119, upload-time = "2026-12-04T13:36:46.631Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/a0/e35b2800e20dc9df01f83eddf35e1f085321e3648ab6e7f2a9292e79e966/livingproof_scenario_parameters-3.3.3-py3-none-any.whl", hash = "sha256:a3a9c97bffc8da03c9f93e44dd5fe331e9f9b1ab90779d85b62c099fba065c7b", size = 15897, upload-time = "2026-12-04T07:17:24.09Z" },
+    { url = "https://files.pythonhosted.org/packages/25/9d/b3354f4583c7303e7209d2894f1c4d007bb23504955f60dce435d44f7388/livingproof_scenario_parameters-3.3.4-py3-none-any.whl", hash = "sha256:dc49b101b8432dc55d29b41bca579b22878159fcd4e0a6cd9db138d89be7629a", size = 15900, upload-time = "2026-12-04T13:36:45.474Z" },
 ]
 
 [[package]]
 name = "livingproof-sim-mujoco"
-version = "3.10.10"
+version = "3.10.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -248,9 +248,9 @@ dependencies = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/d6/ca669f2524c5b1933a5d666c2f01d63dfb13a04155b82346d4c9eb8f70aa/livingproof_sim_mujoco-3.10.10.tar.gz", hash = "sha256:88c70e0c3bcef42a66ba82eeb25c6a46ccb58657b45b30d73ed26899d0f3fe22", size = 497841, upload-time = "2026-12-04T09:23:34.392Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3d/83/f47e43517534b50437e1b823d065ffbd0ab6d3faad838a84b7f901a6e410/livingproof_sim_mujoco-3.10.15.tar.gz", hash = "sha256:0c2714263ad7736749d9dc19ab8fabdacd2afa3775584bb550e4aaa08a48f138", size = 504341, upload-time = "2026-12-04T15:08:22.546Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/6b/135163e00542a422ada6cb27b540285d9b37878d9b4022713ec46520b930/livingproof_sim_mujoco-3.10.10-py3-none-any.whl", hash = "sha256:b8bff54e4dd84b549b6427ab9183f9cd8860d89126bde4f588b84327315b19a1", size = 120866, upload-time = "2026-12-04T09:23:32.823Z" },
+    { url = "https://files.pythonhosted.org/packages/32/dc/2926f170c0452f36bf37d28bacfa19f7cf177596fe869aeada1ffc22ec31/livingproof_sim_mujoco-3.10.15-py3-none-any.whl", hash = "sha256:7f19d2bffe7aee6ab25ddc1c87bdd431c509b3c1c666b4ffccd4478cf7ed5b0a", size = 120862, upload-time = "2026-12-04T15:08:21.065Z" },
 ]
 
 [package.optional-dependencies]

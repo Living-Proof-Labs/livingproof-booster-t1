@@ -11,7 +11,7 @@ dependencies = [
     "numpy==2.5.4; python_version >= '3.12'",
     "pyyaml==6.0.3",
     "imageio[ffmpeg]==2.38.2",
-    "livingproof-sim-mujoco[torch,media]==3.10.10",
+    "livingproof-sim-mujoco[torch,media]==3.10.15",
     # Declare Torch directly so uv applies the explicit CPU index to the simulator extra.
     "torch",
     "jsonschema==4.26.0",
