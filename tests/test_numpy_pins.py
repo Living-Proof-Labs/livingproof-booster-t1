@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Numpy stays forked by Python version.
 
-Python below 3.12 keeps a numpy pin below 2.5. Python 3.12 and newer keep a
-pin of at least 2.5.4. pyproject, the lock, and the installed package name the
-same version on each side of that fork. A single unmarked pin of the older
-lock version would move the 3.12 path down.
+Python below 3.12 stays below numpy 2.5. Python 3.12 and newer keep at least
+2.5.4. pyproject declares a ``>=`` floor on each side of that fork (#148); the lock
+and the installed package name a version at or above it. A single unmarked
+requirement of the older lock version would move the 3.12 path down.
 """
 
 import json
@@ -32,7 +32,7 @@ _NUMPY_2_4_RULE = {
     ),
     "matchManagers": ["pep621"],
     "matchPackageNames": ["numpy"],
-    "matchCurrentValue": "/^==2\\.4\\./",
+    "matchCurrentValue": "/^>=2\\.4\\./",
     "allowedVersions": "<2.5",
 }
 
@@ -50,10 +50,17 @@ def _numpy_dependency_strings() -> list[str]:
     return [dep for dep in _project_dependencies() if Requirement(dep).name == "numpy"]
 
 
-def _exact_version(req: Requirement) -> str:
+def _declared_version(req: Requirement) -> str:
     specs = list(req.specifier)
-    assert len(specs) == 1 and specs[0].operator == "==", req
+    assert len(specs) == 1, req
     return specs[0].version
+
+
+def _floors_admit(floors: dict[str, str], locked: dict[str, str]) -> bool:
+    """Each fork's lock version is at or above its declared floor (#148, Rivet's ruling)."""
+    return set(floors) == set(locked) and all(
+        Version(floors[op]) <= Version(locked[op]) for op in floors
+    )
 
 
 def _matches(req: Requirement, python_version: str) -> bool:
@@ -74,7 +81,7 @@ def _pyproject_forks() -> dict[str, str]:
         matched = [req for req in reqs if _matches(req, python)]
         assert len(matched) == 1, (python, [str(req) for req in matched])
         chosen[op] = matched[0]
-        found[op] = _exact_version(matched[0])
+        found[op] = _declared_version(matched[0])
     assert chosen["<"] is not chosen[">="]
     assert [req for req in reqs if _matches(req, "3.13")] == [chosen[">="]]
     return found
@@ -106,9 +113,7 @@ def _requires_dist_forks() -> dict[str, str]:
     for req in root["metadata"]["requires-dist"]:
         if req["name"] != "numpy":
             continue
-        specifier = req["specifier"]
-        assert specifier.startswith("=="), req
-        entries.append((req["marker"], specifier.removeprefix("==")))
+        entries.append((req["marker"], _declared_version(Requirement(f"numpy{req['specifier']}"))))
     return _versions_by_fork(entries)
 
 
@@ -139,7 +144,7 @@ def _is_unmarked_single_pin(requirements: list[str], version: str) -> bool:
     if len(requirements) != 1:
         return False
     req = Requirement(requirements[0])
-    return req.marker is None and _exact_version(req) == version
+    return req.marker is None and _declared_version(req) == version
 
 
 def test_each_python_version_has_one_numpy_pin():
@@ -148,18 +153,27 @@ def test_each_python_version_has_one_numpy_pin():
 
 
 def test_below_3_12_numpy_is_under_2_5_and_3_12_meets_the_floor():
-    forks = _pyproject_forks()
-    assert Version(forks["<"]) < _BELOW_3_12
-    assert Version(forks[">="]) >= _FROM_3_12
+    for forks in (_pyproject_forks(), _locked_package_forks()):
+        assert Version(forks["<"]) < _BELOW_3_12
+        assert Version(forks[">="]) >= _FROM_3_12
 
 
 def test_pyproject_lock_and_installed_numpy_agree():
-    forks = _pyproject_forks()
-    assert _requires_dist_forks() == forks
-    assert _locked_package_forks() == forks
-    _dependency_forks_agree(forks)
-    expected = forks[">="] if sys.version_info >= (3, 12) else forks["<"]
+    floors = _pyproject_forks()
+    assert _requires_dist_forks() == floors
+    locked = _locked_package_forks()
+    assert _floors_admit(floors, locked), (floors, locked)
+    _dependency_forks_agree(locked)
+    expected = locked[">="] if sys.version_info >= (3, 12) else locked["<"]
     assert numpy.__version__ == expected
+
+
+def test_a_lock_above_its_floor_is_accepted_and_one_below_is_refused():
+    floors = {"<": "2.4.6", ">=": "2.5.4"}
+    assert _floors_admit(floors, {"<": "2.4.6", ">=": "2.5.4"})
+    assert _floors_admit(floors, {"<": "2.4.9", ">=": "2.6.0"})
+    assert not _floors_admit(floors, {"<": "2.4.5", ">=": "2.5.4"})
+    assert not _floors_admit(floors, {">=": "2.5.4"})
 
 
 def test_renovate_keeps_the_numpy_2_4_line_below_2_5():
