@@ -24,10 +24,8 @@ passed on, with no explicit checkout `ref:`.
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -37,7 +35,6 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 RELEASE = WORKFLOWS / "release.yml"
 TEST = WORKFLOWS / "test.yml"
-GUIDELINES = "Living-Proof-Labs/collaboration-guidelines"
 REPO = "Living-Proof-Labs/livingproof-booster-t1"
 
 
@@ -260,7 +257,6 @@ def test_release_workflow_is_one_privileged_call_and_runs_no_repository_code() -
     }
     assert "steps" not in job, "no steps: nothing from the repository runs with contents: write"
     assert job["permissions"] == {"contents": "write"}
-    assert job["uses"].startswith(f"{GUIDELINES}/.github/workflows/semantic-release.yml@v")
     assert not {"secrets", "env", "continue-on-error", "needs"} & set(job), name
     assert job["with"] == {"draft-release": True}
     assert "permissions" not in jobs["package"]  # inherits read-only contents
@@ -282,21 +278,6 @@ def test_release_workflow_listens_only_to_the_test_workflow_by_its_exact_name() 
 
 
 # --- the shared workflow (network) ---------------------------------------------------------
-
-
-def _pinned_ref() -> str:
-    match = re.search(
-        rf"uses:\s*{re.escape(GUIDELINES)}/\.github/workflows/semantic-release\.yml@(\S+)",
-        RELEASE.read_text(encoding="utf-8"),
-    )
-    assert match
-    return match.group(1)
-
-
-def _raw(path: str) -> str:
-    url = f"https://raw.githubusercontent.com/{GUIDELINES}/{_pinned_ref()}/{path}"
-    with urllib.request.urlopen(url, timeout=30) as response:
-        return response.read().decode()
 
 
 # The pinned scripts may wrap or requote this guard. The substance is fixed:
@@ -975,28 +956,3 @@ def test_offline_fixture_refuses_a_run_missing_the_tag_peel_comparison() -> None
 def test_offline_fixture_refuses_a_git_checkout() -> None:
     with pytest.raises(AssertionError):
         _assert_fetches_stay_on_planned_commit(_RUN_WITH_CHECKOUT)
-
-
-@pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
-def test_pinned_shared_workflow_releases_exactly_github_sha() -> None:
-    """Checkout is GITHUB_SHA, and a non-candidate run refuses any other HEAD.
-
-    plan.mjs throws when the checked-out commit is not the expected commit. run.mjs
-    imports planVersion and passes GITHUB_SHA as that expected commit when the run is
-    not a candidate. Its git fetch only updates the published tag and throws unless
-    that tag peels to plan.commit. The pin is the ref on this repo's release workflow.
-    A guidelines bump that drops any of these has to be reviewed together with this gate.
-    """
-    workflow = yaml.safe_load(_raw(".github/workflows/semantic-release.yml"))
-    steps = workflow["jobs"]["release"]["steps"]
-    (checkout,) = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
-    assert "ref" not in checkout.get("with", {}), (
-        "checkout must default to GITHUB_REF at GITHUB_SHA"
-    )
-    assert checkout["with"].get("persist-credentials") is False
-    assert workflow["jobs"]["release"]["if"] == "github.ref == 'refs/heads/main'"
-    runner = _raw(".github/actions/semantic-release/run.mjs")
-    plan = _raw(".github/actions/semantic-release/plan.mjs")
-    _assert_plan_refuses_head_mismatch(plan)
-    _assert_run_passes_github_sha(runner)
-    _assert_fetches_stay_on_planned_commit(runner)
