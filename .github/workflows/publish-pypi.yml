@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
-          version: '0.13.6'
+          version: '0.13.13'
           python-version: '3.12'
       # The runner's uv is only for the shared metadata action below; the archives are installed
       # and run in the released shared Living Proof image.
