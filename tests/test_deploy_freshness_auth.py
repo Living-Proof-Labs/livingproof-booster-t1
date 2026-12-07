@@ -24,6 +24,7 @@ DIRECT_HTTP = re.compile(
 )
 GH_API = re.compile(r"\bgh\s+api\b")
 EXPECTED_SHA = "a" * 40
+STALE_MESSAGE = "Skipped stale deployment: workflow revision is no longer main"
 REPO_REF = "repos/Living-Proof-Labs/livingproof-booster-t1/git/ref/heads/main"
 
 UNAUTHENTICATED = """\
@@ -337,6 +338,8 @@ def _run_guard(tmp_path, *, remote_sha, http_status):
             "FRESHNESS_ARGS": str(args_path),
             "FRESHNESS_SHA": remote_sha,
             "FRESHNESS_HTTP_STATUS": str(http_status),
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
         },
         capture_output=True,
         text=True,
@@ -355,16 +358,24 @@ def _run_guard(tmp_path, *, remote_sha, http_status):
     ("remote_sha", "http_status", "expected_code"),
     [
         (EXPECTED_SHA, 200, 0),
-        ("b" * 40, 200, 1),
+        ("b" * 40, 200, 0),
         ("", 200, 1),
         (EXPECTED_SHA, 403, 1),
     ],
 )
-def test_deploy_guard_still_aborts_when_main_moved_or_the_read_fails(
+def test_deploy_guard_skips_stale_but_fails_invalid_or_failed_reads(
     tmp_path, remote_sha, http_status, expected_code
 ):
     result, record = _run_guard(tmp_path, remote_sha=remote_sha, http_status=http_status)
     assert result.returncode == expected_code, result.stderr
+    output = tmp_path / "output"
+    if expected_code == 0:
+        fresh = remote_sha == EXPECTED_SHA
+        assert output.read_text() == f"current={str(fresh).lower()}\n"
+        if not fresh:
+            assert STALE_MESSAGE in (tmp_path / "summary").read_text()
+    else:
+        assert not output.exists()
     assert record["token"] == "workflow-token"
     assert record["args"] is not None
     assert REPO_REF in record["args"]
