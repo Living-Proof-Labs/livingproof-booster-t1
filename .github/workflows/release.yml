@@ -79,7 +79,7 @@ jobs:
         run: |
           docker compose run --rm --user "$(id -u):$(id -g)" packaging \
             bash tools/check_python_distributions.sh . dist "$VERSION"
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@2e11004b7e79467652280d9f513fed8a787d906a # v1.0.0
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@edf00a0e76970a277b564730a04556ad52cff186 # v1.0.1
         with:
           packages-dir: dist/
       - name: Recheck the pre-test seal and retain it as the original manifest
