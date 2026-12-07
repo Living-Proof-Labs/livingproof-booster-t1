@@ -9,8 +9,6 @@ import subprocess
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PYPI_ACTION = "Living-Proof-Labs/pypi-action/.github/actions/"
-SHARED = "Living-Proof-Labs/collaboration-guidelines/.github/actions/"
 
 
 def workflow(name):
@@ -18,9 +16,9 @@ def workflow(name):
 
 
 def shared_step(job, action):
-    base = SHARED if action == "publish-draft-release" else PYPI_ACTION
-    prefix = f"{base}{action}@"
-    (step,) = [s for s in job["steps"] if str(s.get("uses", "")).startswith(prefix)]
+    (step,) = [
+        s for s in job["steps"] if str(s.get("uses", "")).split("@", 1)[0].endswith(f"/{action}")
+    ]
     return step
 
 
