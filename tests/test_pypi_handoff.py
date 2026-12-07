@@ -9,6 +9,8 @@ import subprocess
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
 def workflow(name):
     return yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())
 
