@@ -11,7 +11,6 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-from urllib.request import urlopen
 
 import yaml
 
@@ -75,21 +74,18 @@ def build():
             "",
         ]
     (source / "tasks.md").write_text("\n".join(tasks))
-    lock = json.loads((ROOT / "docs-brand.lock.json").read_text())
-    with urlopen(
-        f"https://raw.githubusercontent.com/{lock['repository']}/{lock['commit']}/{lock['path']}",
-        timeout=60,
-    ) as response:
-        brand = response.read()
-    if hashlib.sha256(brand).hexdigest() != lock["sha256"]:
-        raise ValueError("Docs brand checksum mismatch")
+    staged = Path(os.environ.get("DOCS_BRAND_CSS") or (OUT / "brand.css"))
+    if not staged.is_file():
+        raise FileNotFoundError(f"Missing staged brand.css at {staged}; set DOCS_BRAND_CSS")
+    brand = staged.read_bytes()
+    if not brand.strip():
+        raise ValueError(f"Staged brand.css at {staged} is empty")
     (source / "assets").mkdir()
     (source / "assets/brand.css").write_bytes(brand)
     record = {
         "release": release,
         "source_commit": commit,
         "source_dirty": dirty,
-        "brand": lock,
         "sources": {
             p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
             for p in [*mapping, "Taskfile.yml", "LICENSE"]
@@ -107,8 +103,7 @@ def build():
         + f"Source commit: [`{commit}`]({REPO}/tree/{commit}). Dirty preview: **{dirty}**.\n\n"
         "A dirty preview includes uncommitted changes; [build metadata](build.json) records source hashes.\n\n"
         "Supported context: the dependencies and verification lock in this source revision. "
-        f"Historical rendered manuals are not maintained; use [source tags]({REPO}/tags).\n\n"
-        f"Docs recipe and brand: {lock['version']} at `{lock['commit']}`.\n"
+        f"Historical rendered manuals are not maintained; use [source tags]({REPO}/tags).\n"
     )
     for page in source.glob("*.md"):
         with page.open("a") as handle:
