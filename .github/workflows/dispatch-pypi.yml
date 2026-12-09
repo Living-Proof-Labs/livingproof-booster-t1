@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: identify
-        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@edf00a0e76970a277b564730a04556ad52cff186 # v1.0.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
         with:
           mode: discover
           distribution: livingproof-booster-t1
@@ -49,7 +49,7 @@ jobs:
       group: t1-queue-pypi-${{ needs.identify.outputs.tag }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@edf00a0e76970a277b564730a04556ad52cff186 # v1.0.1
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
         with:
           source-event: split-release
           source-sha: ${{ needs.identify.outputs.source-sha }}
