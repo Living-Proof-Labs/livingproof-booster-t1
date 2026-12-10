@@ -3,19 +3,23 @@ name = "livingproof-booster-t1"
 dynamic = ["version"]
 description = "Booster T1 robot package: pinned model, published controllers and the simulator adapter"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
     "mujoco>=3.17.0",
-    "numpy>=2.4.6; python_version < '3.12'",
-    "numpy>=2.5.4; python_version >= '3.12'",
+    # numpy 2.5 requires Python >=3.12, which is this package's requires-python.
+    "numpy>=2.5.4",
     "pyyaml>=6.0.3",
     "imageio[ffmpeg]>=2.38.2",
+    # The legacy adapter stays on sim-mujoco 3.x until the follow-up slice.
     "livingproof-sim-mujoco[torch,media]>=3.10.17,<4",
     # Declare Torch directly so uv applies the explicit CPU index to the simulator extra.
     "torch",
     "jsonschema>=4.26.0",
     "referencing>=0.37.0",
+    # RobotModel and ControllableRobot (livingproof-robot 1.3.0). A floor, not an exact pin.
+    "livingproof-robot>=1.3.0",
+    "onnxruntime>=1.31.1",
 ]
 
 [dependency-groups]
@@ -37,6 +41,16 @@ local_scheme = "no-local-version"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lpl_t1"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"robot.json" = "lpl_t1/_runtime_data/robot.json"
+"manifest.json" = "lpl_t1/_runtime_data/manifest.json"
+"runner.json" = "lpl_t1/_runtime_data/runner.json"
+"pins.json" = "lpl_t1/_runtime_data/pins.json"
+"configurations" = "lpl_t1/_runtime_data/configurations"
+
+[project.entry-points."livingproof.robots"]
+t1 = "lpl_t1.robot:make_robot"
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
