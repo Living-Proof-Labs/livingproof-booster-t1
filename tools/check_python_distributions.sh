@@ -31,7 +31,7 @@ for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_boos
   (
     cd "$temp"
     "$envdir/bin/python" -I - "$source" "$version" <<'PY'
-from importlib.metadata import version
+import importlib.metadata as metadata
 from pathlib import Path
 import sys
 
@@ -39,11 +39,15 @@ import lpl_t1
 from lpl_t1 import ROOT
 
 source, expected = Path(sys.argv[1]), sys.argv[2]
-assert version("livingproof-booster-t1") == expected
-installed = __import__("importlib.metadata", fromlist=["distribution"]).distribution(
-    "livingproof-booster-t1"
-)
+assert metadata.version("livingproof-booster-t1") == expected
+installed = metadata.distribution("livingproof-booster-t1")
 assert not any("@" in requirement.partition(";")[0] for requirement in installed.requires or ())
+for name in ("mujoco", "livingproof-sim", "livingproof-sim-mujoco"):
+    try:
+        metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        continue
+    raise SystemExit(f"{name} is installed")
 environment = Path(sys.prefix).resolve()
 assert Path(lpl_t1.__file__).resolve().is_relative_to(environment), lpl_t1.__file__
 assert ROOT != source
