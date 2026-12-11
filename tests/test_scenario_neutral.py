@@ -31,6 +31,8 @@ DECLARED_SUPPORT = (
     "tests/test_supported_scenarios.py",
     # Runs the declared scenarios end to end, so it names their worlds (#40, 11b).
     "tests/test_route_drive.py",
+    # The verify job's trial document names the world. The adapter does not.
+    "tests/test_verify_job.py",
 )
 SKIP_DIRS = {
     ".git",
@@ -82,6 +84,9 @@ def test_scenario_and_world_names_stay_in_legacy_evidence():
     for path in _text_files():
         rel = _rel(path)
         if rel in LEGACY_EVIDENCE or rel in DECLARED_SUPPORT:
+            continue
+        # verifier/ is the trial the verify job runs, checked by tests/test_verify_job.py.
+        if rel.startswith("verifier/"):
             continue
         try:
             text = path.read_text(encoding="utf-8")
@@ -142,7 +147,9 @@ def test_test_workflow_runs_on_pull_request():
     assert trigger["push"]["branches"] == ["main"]
     assert document["permissions"] == {"contents": "read"}
     assert "secrets" not in text
-    assert "upload-artifact" not in text and "deploy-pages" not in text
+    assert "deploy-pages" not in text
+    # The verify job uploads one results folder. No other upload step.
+    assert text.count("uses: actions/upload-artifact@") == 1
     job = document["jobs"]["test"]
     assert "permissions" not in job
     assert job["strategy"]["matrix"]["os"] == ["ubuntu-24.04", "ubuntu-24.04-arm"]
