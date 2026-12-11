@@ -3,71 +3,63 @@
 **Start here: documentation** — [manual source and build instructions](docs/index.md).
 The rendered manual is pending deployment verification.
 
-Living Proof Labs robot package: Booster Robotics T1 humanoid. It pins an official model and a published, ready-made walking controller, and it exposes them through a simulator adapter. Scenario runs are published by [livingproof-verification](https://github.com/Living-Proof-Labs/livingproof-verification). This repository does not select a world or a scenario.
+Living Proof Labs robot package: Booster Robotics T1 humanoid. It pins an official model and a published, ready-made walking controller, and registers that controller as the `t1` robot for `livingproof_robot.load_robot("t1")`.
 
-Living Proof Labs does not train controllers. A robot is validated only with a walking controller or policy its maker or a maintained project has already published.
+This package does not select a world or a scenario, and it does not import a simulator. Physics and world translation stay with the simulator that loads the robot by name. `Robot verification gate` requires the test suite and a recorded MuJoCo run of that robot.
 
-## Sources (pinned in `pins.json`, downloaded and sha256-verified into `.cache/`, never vendored)
+Living Proof Labs does not train or tune controllers. A robot is validated only with a walking controller or policy its maker or a maintained project has already published.
 
-| What | Upstream | License |
-|---|---|---|
-| Model `resources/T1/T1_locomotion.xml` + meshes | [BoosterRobotics/booster_gym](https://github.com/BoosterRobotics/booster_gym) @ `da396a0` | Apache-2.0 |
-| Policy `deploy/models/T1.pt` (TorchScript actor) | same commit | Apache-2.0 |
-| Training config `envs/T1.yaml`, loop `play_mujoco.py`, `export_model.py` | same commit | Apache-2.0 |
-| Robot, configuration, and robot-manifest schemas | robot-capability-specs v2.3.0 (`57317e6`) | Apache-2.0 |
+## What is here
 
-## Layout
+| File | Purpose |
+|---|---|
+| `robot.json` | Robot profile (robot-capability-specs v2.3.0). Its measured dimensions still cite the historical `profile:measure` task. The file is unchanged so its published sha256 stays |
+| `manifest.json` | Robot manifest (`livingproof-robot-manifest/0.1`). It cites the profile, both configurations and every pinned asset. Its `adapter` field names `lpl_t1.robot:make_robot`. The package does not register a `[tool.livingproof]` adapter |
+| `configurations/playground.json` | MuJoCo Playground `t1_policy.onnx` on Playground's own T1 MJCF and `<position>` actuators. This is the policy `load_robot("t1")` runs |
+| `configurations/stock.json` | Booster's published booster_gym TorchScript profile (`deploy/models/T1.pt`). The provider does not load it. See below |
+| `pins.json` | Upstream model, policy and schema files by repository, commit and sha256. Nothing is vendored. No world and no scenario file |
+| `runner.json` | Runner settings that are not part of a specification. There is no seed and no noise |
+| `src/lpl_t1/` | The `t1` provider: model description, policy and asset pins. Importing it loads no simulator |
+| `pyproject.toml` | Depends on `livingproof-robot`, numpy and onnxruntime. It does not depend on `livingproof-sim-mujoco`. `uv.lock` records the registry builds |
+| `.github/workflows/test.yml` | Runs ruff and the full test suite on pull requests and on main, on ubuntu-24.04 and ubuntu-24.04-arm, then records one MuJoCo run of `t1` |
 
-- `robot.json`: robot profile (dimensions measured from the pinned model: `task profile:measure`).
-- `manifest.json`: robot manifest. Its `scenarios` list names the scenario ids this adapter supports. It does not select a world or a scenario for a run.
-- `configurations/stock.json`: the published controller with the obs/action layout, PD gains, default pose and rates of `envs/T1.yaml`, exactly as `play_mujoco.py` uses them. No tuning.
-- `configurations/playground.json`: MuJoCo Playground's published T1 joystick policy on Playground's own T1 MJCF.
-- `src/lpl_t1/adapter.py`: the simulator adapter (`lpl_t1.adapter:ROBOT`). It loads a configuration's model and controller. It does not load a world.
-- `src/lpl_t1/publisher.py`: `play_mujoco.py`'s loop without the viewer, for reference checks.
+**The provider runs Playground, not stock.** `T1Robot` reads `configurations/playground.json` and the pinned ONNX policy. It never reads `configurations/stock.json`, never loads `T1.pt`, and does not import torch. Stock is the booster_gym TorchScript policy. The only code that ran it was the legacy adapter, `publisher.py` and `reference.py`, which imported `livingproof_sim_mujoco` and torch. That code is deleted. `robot.json` still lists stock as the default configuration, and the booster_gym files stay in `pins.json`, so the published profile digest and the asset record stay. A later change can teach the provider to run stock. This one does not.
 
-## System dependencies
+**Source of truth.** The observation and action layout comes from Playground's `play_t1_joystick.py` at 12ad7f3:
 
-Python 3.12 with [uv](https://docs.astral.sh/uv/) and [Task](https://taskfile.dev). Tasks run MuJoCo with `MUJOCO_GL=osmesa`, so the OSMesa software renderer is needed:
+- Observation: 85 values. Local linvel, gyro, gravity, command, joint position minus home and joint velocity with `AAHead_yaw` and `Head_pitch` zeroed, last action, then `[cos, sin]` of two foot phases.
+- A command whose norm is below 0.01 holds the reported phase at π. The internal phase keeps advancing.
+- Action scale is 1.0. The provider acts on every `control` call (`control_dt_s` 0.02). The simulator owns the physics step.
 
-    sudo apt-get install -y libosmesa6
+The test suite keeps a 100-tick regression of `control` against a committed reference trace.
 
-## Reference check
-
-`task reference` compares the published `livingproof-sim-mujoco` release selected in `uv.lock` with `play_mujoco.py`'s loop tick by tick and requires observations and actions to be exactly equal (`==`). The reference reads sensors fresh, uses T1.pt for the unpublished .pth, and advances the gait phase with the runner's arithmetic; each deviation is documented in `src/lpl_t1/reference.py`. Tests also check that a 1-ULP change is detected and that three runs are bit-identical. Trials start at the exact nominal pose. There is no seed and no noise.
+**Provider.** `livingproof_robot.load_robot("t1")` returns `lpl_t1.robot.T1Robot`, a `Robot` and a `ControllableRobot`. `model()` writes an MJCF under the prepared runtime that includes the pinned robot file and adds the `home` keyframe. `control(sensors, command)` returns 23 position targets keyed by actuator name. `command["velocity_command"]` is `[vx, vy, yaw rate]` and defaults to zero. Importing `lpl_t1.robot` loads no `mujoco`, `torch`, `livingproof_sim` or `livingproof_sim_mujoco`.
 
 ## Tasks
 
-`uv sync`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest tests`, `task profile:measure`, `task profile:stand`, `task reference`, `task reference:playground`.
+```
+uv sync && uv run pytest tests
+uv run ruff check . && uv run ruff format --check .
+uv run pytest tests
+task runtime
+```
 
-The Test workflow runs ruff and pytest on `ubuntu-24.04` and `ubuntu-24.04-arm` for pull requests and pushes to `main`.
+`task runtime` runs `python -m lpl_t1.runtime .cache/t1-runtime --fetch`.
+
+## Prepare an installed package
+
+A wheel includes the same robot, configurations, pin manifest and runner settings as the checkout. Before using an installed provider, prepare its writable runtime directory and fetch the pinned upstream assets:
+
+```sh
+python -m lpl_t1.runtime /path/to/new-directory --fetch
+export LIVINGPROOF_BOOSTER_T1_ROOT=/path/to/new-directory
+```
+
+The destination must be a new absolute directory outside the installed package. `--group` can limit the fetch. The recorded MuJoCo run fetches the `playground` and `menagerie` groups. Importing the provider does not download files.
+
+Official verification uses the recorded MuJoCo run in this repository's Test workflow. The shared livingproof image is unchanged.
 
 ## Rules
 
-- No generated files are committed: no downloaded models or policies, no run output, no evidence.
-- Upstream licenses are recorded in the profiles and honoured. This repository's own code is Apache-2.0.
-- The simulator dependency is the released tag in `pyproject.toml`. Integration pins for a scenario run live in livingproof-verification, not in this repository.
-
-The published adapter is `lpl_t1.adapter:ROBOT`. A caller supplies the configuration name (`stock` or `playground`). This package records the controller and the robot profile; it does not grade a run.
-
-## Configuration `playground` (1.0.0)
-
-MuJoCo Playground's T1 joystick policy (`experimental/sim2sim/onnx/t1_policy.onnx`,
-mujoco_playground 12ad7f3, Apache-2.0; meshes from mujoco_menagerie 1b86ece, Apache-2.0)
-on Playground's own T1 MJCF and `<position>` actuators, with play_t1_joystick.py's
-observation, keyframe `home` default pose, 0.02 s / 0.002 s rates and action scale 1.0.
-Nothing is tuned. `task reference:playground` compares the runner with the script's
-`OnnxController` loop tick by tick.
-
-Deviations from the script, both documented in `configurations/playground.json` and
-`src/lpl_t1/playground_reference.py`:
-
-1. Flat-terrain scene instead of the rough heightfield the script loads.
-2. The script's `joint_velocities = data.qvel[6:]` is a view, so `joint_velocities[:2] *= 0`
-   also zeroes the head joint velocities of the simulation every policy step. The runner
-   zeroes them in the observation only. With `.copy()` the runner is bit-exact over 500
-   ticks; the verbatim loop is reported (it diverges from tick 1, final xy 4.44, 0.99 m vs
-   4.45, 1.04 m).
-
-`robot.json` keeps the stock model's width (0.541 m). The Playground model in its home pose
-is narrower (0.505 m, `python -m lpl_t1.measure playground`). Standing trunk height in the
-script's loop is 0.667 m, so nominal 0.67 m and fall 0.44 m are the same as stock.
+- No generated files are committed: no downloaded models or policies, no run output.
+- Upstream licenses are honoured. The Playground MJCF and policy are Apache-2.0. This repository's own code is Apache-2.0.

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``t1`` provider: model(), control(), and no simulator import.
 
-The control reference is ``lpl_t1.playground_reference.OnnxController``, the
-``play_t1_joystick.py`` loop (mujoco_playground 12ad7f3, ``data.qvel[6:].copy()``)
-that this repository already treats as the graded oracle. ``tests/data`` holds one
-100-tick trace from that loop: a zero-command stretch, then a non-zero command.
+``tests/data/playground-reference-100.npz`` is a 100-tick trace from the deleted
+``lpl_t1.playground_reference.OnnxController`` (the ``play_t1_joystick.py`` loop,
+mujoco_playground 12ad7f3, ``data.qvel[6:].copy()``). The generator left with the
+legacy adapter. This test replays that committed trace: a zero-command stretch,
+then a non-zero command.
 """
 
 from __future__ import annotations
@@ -69,6 +70,13 @@ def test_the_entry_point_is_declared_in_the_package_metadata():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["entry-points"]["livingproof.robots"] == {"t1": "lpl_t1.robot:make_robot"}
     assert project["requires-python"] == ">=3.12"
+
+
+def test_runtime_fetches_through_the_local_pins():
+    """Asset download stays in this package. The runtime module does not import the simulator."""
+    source = (ROOT / "src/lpl_t1/runtime.py").read_text(encoding="utf-8")
+    assert "livingproof_sim_mujoco" not in source
+    assert "pins.fetch" in source
 
 
 def test_make_robot_takes_no_arguments_and_returns_a_fresh_robot():
@@ -253,6 +261,27 @@ def test_a_malformed_velocity_command_is_refused(sensors, bad):
         T1Robot().control(sensors, {"velocity_command": bad})
 
 
+def test_mujoco_is_installed_and_the_simulator_package_is_not():
+    """The fresh-interpreter check is meaningful for mujoco, which the tests compile with.
+
+    ``livingproof_sim_mujoco`` is not installed. A provider import of it fails the
+    fresh-interpreter check, and this check fails if the suite starts depending on it.
+    """
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import importlib.util; "
+            "assert importlib.util.find_spec('mujoco') is not None; "
+            "assert importlib.util.find_spec('livingproof_sim_mujoco') is None",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+
+
 def test_importing_the_robot_in_a_fresh_interpreter_loads_no_simulator_or_torch(sensors):
     code = textwrap.dedent(
         f"""
@@ -273,12 +302,6 @@ def test_importing_the_robot_in_a_fresh_interpreter_loads_no_simulator_or_torch(
     )
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout.splitlines()[-1]) == []
-
-
-def test_the_forbidden_modules_are_really_importable_here():
-    code = "import mujoco, torch, livingproof_sim_mujoco"
-    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
 
 
 def test_capabilities_apply_and_observe():

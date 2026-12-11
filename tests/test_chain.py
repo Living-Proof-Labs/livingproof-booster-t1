@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Adapter entry point, configuration profiles, and workflow boundaries.
+"""The robot package registers ``t1`` and configurations.
 
-Integration pins (scenario, world, verifier, reporter) live in
-livingproof-verification. This package does not publish them and does not grade.
+Integration pins live in livingproof-verification. This repository does not
+keep a verification lock, a repin task, or a scenario evidence entry point.
+The legacy MuJoCo adapter is not the entry point.
 """
 
-import importlib
+import importlib.util
 import json
 import tomllib
 from pathlib import Path
@@ -15,7 +16,17 @@ import yaml
 
 import lpl_t1
 from lpl_t1 import ROOT
-from lpl_t1.adapter import ROBOT
+from lpl_t1.robot import T1Robot
+
+
+def test_declared_provider_is_the_t1_entry_point():
+    """The robot loads by name. There is no legacy adapter table."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert pyproject["project"]["entry-points"]["livingproof.robots"] == {
+        "t1": "lpl_t1.robot:make_robot"
+    }
+    assert "livingproof" not in pyproject.get("tool", {})
+    assert importlib.util.find_spec("lpl_t1.adapter") is None
 
 
 def test_configurations_match_the_published_profiles():
@@ -31,16 +42,13 @@ def test_configurations_match_the_published_profiles():
         assert profile["format"] == "livingproof-configuration-profile/0.1"
 
 
-def test_adapter_scene_is_the_published_model():
-    """The adapter compiles the pinned model and does not attach a world."""
-    for name in ("stock", "playground"):
-        scene = ROBOT.scene(name)
-        assert not hasattr(scene, "walls") and not hasattr(scene, "world")
-        assert scene.model.nbody > 1
-    assert not hasattr(ROBOT, "world")
-    settings = ROBOT.runner_settings()
-    assert settings["sample_hz"] == 50
-    assert "scenario" not in settings and "world" not in settings
+def test_there_is_no_verification_lock_or_evidence_entry_point():
+    assert not (ROOT / "verification.lock.json").exists()
+    assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()
+    assert not (ROOT / "src/lpl_t1/scenario.py").exists()
+    assert not (ROOT / "src/lpl_t1/evidence.py").exists()
+    assert importlib.util.find_spec("lpl_t1.evidence") is None
+    assert importlib.util.find_spec("lpl_t1.scenario") is None
 
 
 def _assert_workflow_inputs_are_delivery_only(workflows):
@@ -92,21 +100,25 @@ def test_workflows_do_not_select_a_scenario():
 
 def test_robot_repository_does_no_grading():
     package = Path(lpl_t1.__file__).parent
-    assert not (package / "clearance.py").exists() and not (package / "stats.py").exists()
-    assert not (package / "scenario.py").exists() and not (package / "evidence.py").exists()
-    for name in ("evaluate", "grade", "compare", "interval", "manifest"):
-        assert not hasattr(lpl_t1, name), name
-        assert not hasattr(ROBOT, name), name
-
-
-def test_adapter_is_the_published_entry_point():
-    ref = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["livingproof"]["adapter"]
-    module, name = ref.split(":")
-    adapter = getattr(importlib.import_module(module), name)
-    assert ref == "lpl_t1.adapter:ROBOT" and adapter is ROBOT and adapter.root == ROOT
-    assert adapter.id == "booster-t1"
+    for name in ("clearance.py", "stats.py", "adapter.py", "evidence.py", "scenario.py"):
+        assert not (package / name).exists(), name
+    for name in ("evaluate", "grade", "compare", "interval", "world", "drive"):
+        assert not hasattr(T1Robot, name), name
     taskfile = (ROOT / "Taskfile.yml").read_text()
-    for removed in ("repin", "repin:check", "setup", "fetch", "check", "test", "evidence"):
+    for removed in (
+        "repin",
+        "repin:check",
+        "setup",
+        "fetch",
+        "check",
+        "test",
+        "evidence",
+        "reference",
+        "profile:measure",
+        "profile:stand",
+        "profile:stand:playground",
+        "reference:playground",
+    ):
         assert f"\n  {removed}:\n" not in taskfile, removed
 
 

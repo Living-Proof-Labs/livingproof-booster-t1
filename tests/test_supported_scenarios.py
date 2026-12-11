@@ -1,22 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The robot manifest declares the scenarios this adapter supports.
+"""The robot manifest declares the scenarios this package records support for.
 
 robot-capability-specs v2.3.0: ``scenarios`` on livingproof-robot-manifest/0.1
-names the scenario ids the adapter supports. This package declares walk-hallway
-and walk-corner, which the adapter drives itself (``drive``, robot-capability-specs#40
-step 11b).
+names those ids. The provider does not drive them. This file is excluded from
+the scenario-name search because it contains those ids.
 """
 
 import json
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from lpl_t1 import ROOT
-from lpl_t1.profiles import validate
+from lpl_t1.pins import local
 
 SPECS_COMMIT = "57317e617014a6df97bb7fba9d92a890af8d42e5"
 SCHEMA = "specs/robots/robot-manifest.schema.json"
 DECLARED = ["walk-hallway", "walk-corner", "walk-corner-left", "walk-corner-right"]
+
+
+def _validate(document: dict) -> None:
+    schema = json.loads(local("specs", SCHEMA, ROOT).read_text())
+    validator = Draft202012Validator(schema)
+    errors = sorted(validator.iter_errors(document), key=str)
+    if errors:
+        raise ValueError(
+            "robot_manifest does not match "
+            + SCHEMA
+            + ": "
+            + "; ".join(error.message for error in errors[:5])
+        )
 
 
 def test_manifest_declares_walk_hallway_and_walk_corner_and_validates_against_the_spec():
@@ -24,13 +37,14 @@ def test_manifest_declares_walk_hallway_and_walk_corner_and_validates_against_th
     document = json.loads((ROOT / "manifest.json").read_text())
     assert document["format"] == "livingproof-robot-manifest/0.1"
     assert document["scenarios"] == DECLARED
+    assert document["adapter"]["entry_point"] == "lpl_t1.robot:make_robot"
 
     specs = json.loads((ROOT / "pins.json").read_text())["groups"]["specs"]
     assert specs["tag"] == "v2.3.0"
     assert specs["commit"] == SPECS_COMMIT
     assert SCHEMA in specs["files"]
 
-    validate("robot_manifest", document)
+    _validate(document)
     illegal = {**document, "scenarios": ["Walk-Hallway"]}
     with pytest.raises(ValueError, match="robot_manifest"):
-        validate("robot_manifest", illegal)
+        _validate(illegal)
