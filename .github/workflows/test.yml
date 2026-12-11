@@ -87,7 +87,7 @@ jobs:
           COPY *.whl /tmp/t1/
           RUN pip install --no-deps --no-index /tmp/t1/*.whl \\
            && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
-           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.8.0' \\
+           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.8.0,<12' \\
            && python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie \\
            && rm -rf /tmp/t1 /tmp/keep-robot-sim.txt
           ENV LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
