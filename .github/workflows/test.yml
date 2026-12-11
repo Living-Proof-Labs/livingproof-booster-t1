@@ -52,7 +52,7 @@ jobs:
     # and uploads the results folder. The verifier reaches the robot and the simulator only by their
     # registered names. The trial document lives in the verifier config this job passes; the robot
     # package does not import a simulator. The pinned image locks verifier 11.5.0, which is before a
-    # world document, so the job image installs a released verifier at or above 11.6.0 and leaves the
+    # world document, so the job image installs a released verifier at or above 11.8.0 and leaves the
     # image's robot and simulator packages as they are. The job passes when a run is recorded,
     # whatever its verdict.
     # The host runs the actions and the image runs the livingproof command: a container job leaves
@@ -73,7 +73,7 @@ jobs:
       - name: Build the T1 wheel
         run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/t1-wheel" .
       # The robot wheel is added on top and does not replace the image's dependencies. The image
-      # locks verifier 11.5.0, so a released verifier at or above 11.6.0 is installed into this
+      # locks verifier 11.5.0, so a released verifier at or above 11.8.0 is installed into this
       # job image. Robot and simulator packages stay at the versions already in the image.
       - name: Add the T1 robot to the pinned Living Proof image
         id: image
@@ -87,7 +87,7 @@ jobs:
           COPY *.whl /tmp/t1/
           RUN pip install --no-deps --no-index /tmp/t1/*.whl \\
            && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
-           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.6.0' \\
+           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.8.0' \\
            && python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie \\
            && rm -rf /tmp/t1 /tmp/keep-robot-sim.txt
           ENV LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
