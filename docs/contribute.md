@@ -70,9 +70,10 @@ and the receiver clean-installs them again
 before handing the unchanged bytes to PyPI Trusted Publishing.
 
 The Python package still uses the robot inputs from the corresponding tagged
-source checkout. The clean-install check explicitly supplies that source and
-compiles both model profiles. It does not ship or change the upstream meshes,
-controllers, or files that describe a verification run.
+source checkout. The clean-install check loads the installed provider, prepares
+its runtime, and checks that control returns 23 finite actuator targets. It does
+not ship or change the upstream meshes, controllers, or files that describe a
+verification run.
 
 This path requires the reviewed registry lock from
 [#124](https://github.com/Living-Proof-Labs/livingproof-booster-t1/pull/124).

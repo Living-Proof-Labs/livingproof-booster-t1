@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Smoke both original archives with the pinned CPU environment and tagged robot inputs.
+# Smoke both original archives in a fresh environment, without rebuilding release assets.
 set -euo pipefail
 source="$(realpath "$1")"
 dist="$(realpath "$2")"
@@ -16,12 +16,10 @@ import tomllib
 
 lock = tomllib.loads(Path(sys.argv[1]).read_text())
 public = "https://pypi.org/simple"
-cpu = "https://download.pytorch.org/whl/cpu"
 for package in lock["package"]:
     if package["name"] == "livingproof-booster-t1":
         continue
-    expected = {cpu} if package["name"] == "torch" else {public}
-    if package["source"].get("registry") not in expected:
+    if package["source"].get("registry") != public:
         raise SystemExit(f"Unexpected registry source for {package['name']} in the tagged lock")
 PYTHON
 for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_booster_t1-$version.tar.gz"; do
@@ -29,31 +27,57 @@ for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_boos
   UV_PROJECT_ENVIRONMENT="$envdir" uv sync --project "$source" --locked --no-dev --no-install-project
   uv pip install --python "$envdir/bin/python" --no-deps "$dist/$name"
   uv pip check --python "$envdir/bin/python"
-  (cd "$temp" && "$envdir/bin/python" -I - "$source" "$version" <<'PY'
+  runtime="$temp/runtime-$name"
+  (
+    cd "$temp"
+    "$envdir/bin/python" -I - "$source" "$version" <<'PY'
 from importlib.metadata import version
 from pathlib import Path
 import sys
 
-from livingproof_sim_mujoco import pins
-from lpl_t1.adapter import T1
-import torch
-
 import lpl_t1
+from lpl_t1 import ROOT
 
-root = Path(sys.argv[1])
-assert version("livingproof-booster-t1") == sys.argv[2]
-# Both packages come from this fresh environment: not the checkout and not a copy bundled in the
-# image that runs the check.
+source, expected = Path(sys.argv[1]), sys.argv[2]
+assert version("livingproof-booster-t1") == expected
+installed = __import__("importlib.metadata", fromlist=["distribution"]).distribution(
+    "livingproof-booster-t1"
+)
+assert not any("@" in requirement.partition(";")[0] for requirement in installed.requires or ())
 environment = Path(sys.prefix).resolve()
-for module in (lpl_t1, pins):
-    assert Path(module.__file__).resolve().is_relative_to(environment), module.__file__
-assert torch.version.cuda is None
-pins.fetch(root)
-robot = T1()
-robot.root = root
-assert robot.id == "booster-t1"
-for profile in ("stock", "playground"):
-    assert robot.scene(profile).model.nbody > 1
+assert Path(lpl_t1.__file__).resolve().is_relative_to(environment), lpl_t1.__file__
+assert ROOT != source
+for name in (
+    "configurations/playground.json",
+    "configurations/stock.json",
+    "manifest.json",
+    "pins.json",
+    "robot.json",
+    "runner.json",
+):
+    assert (ROOT / name).read_bytes() == (source / name).read_bytes(), name
+PY
+    "$envdir/bin/python" -m lpl_t1.runtime "$runtime" --fetch --group playground --group menagerie
+    LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - <<'PY'
+import math
+
+from lpl_t1.robot import make_robot
+
+robot = make_robot()
+model = robot.model()
+sensors = {
+    "sensors": {
+        "local_linvel": [0.0, 0.0, 0.0],
+        "gyro": [0.0, 0.0, 0.0],
+        "orientation": [1.0, 0.0, 0.0, 0.0],
+    },
+    "joints": {name: {"position": 0.0, "velocity": 0.0} for name in model.actuators},
+}
+targets = robot.control(sensors, {"velocity_command": [0.2, 0.0, 0.0]})
+if list(targets) != list(model.actuators) or len(targets) != 23:
+    raise SystemExit(f"expected 23 actuator targets, got {list(targets)}")
+if not all(type(value) is float and math.isfinite(value) for value in targets.values()):
+    raise SystemExit("actuator targets must be finite floats")
 PY
   )
 done

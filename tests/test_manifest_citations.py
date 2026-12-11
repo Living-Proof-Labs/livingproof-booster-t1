@@ -3,9 +3,8 @@
 
 import json
 
-from livingproof_sim_mujoco.pins import sha256
-
 from lpl_t1 import ROOT
+from lpl_t1.pins import sha256
 
 
 def test_manifest_citations_match_committed_bytes_and_pins():

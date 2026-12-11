@@ -1,5 +1,5 @@
 {
-  "$comment": "Robot manifest (livingproof-robot-manifest/0.1, robot-capability-specs v2.3.0). scenarios names the scenario ids this adapter supports. walk-corner is not listed until the adapter implements the corner. source.commit is the main commit this declaration was written against. The profile, configuration, and asset digests describe the committing tree.",
+  "$comment": "Robot manifest (livingproof-robot-manifest/0.1, robot-capability-specs v2.3.0). scenarios names the scenario ids this package declares support for. It does not select a world or a scenario. source.commit is the commit the profile and asset digests were written against. adapter.entry_point names lpl_t1.robot:make_robot.",
   "format": "livingproof-robot-manifest/0.1",
   "robot": "booster-t1",
   "source": {
@@ -11,7 +11,7 @@
     "sha256": "5c69827a1b47806903c7e223d06d4be8d5d76b0ea419538e14900b00143afc6c"
   },
   "adapter": {
-    "entry_point": "lpl_t1.adapter:ROBOT",
+    "entry_point": "lpl_t1.robot:make_robot",
     "package": "livingproof-booster-t1"
   },
   "configurations": [

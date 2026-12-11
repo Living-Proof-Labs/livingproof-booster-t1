@@ -1,13 +1,14 @@
 # Booster T1 manual
 
-This robot package pins Booster T1 models and published controllers and exposes
-them through a simulator adapter. Start with the existing
-[installation, reference checks, and configuration guide](../README.md).
+This robot package pins the Booster T1 model and a published walking controller
+and registers them as the `t1` robot. Start with the existing
+[installation and configuration guide](../README.md).
 It does not train controllers, select a world or a scenario, or certify real-world robot safety.
 
-The package supplies an adapter to the separately owned simulator and verifier.
-The guide describes both stock and Playground configurations and their known
-reference-loop deviations. Read those limits before interpreting a result.
+The package does not import a simulator. Physics and world translation stay
+with the simulator that loads the robot by name. The guide describes the
+Playground policy the provider runs, and the stock profile that remains a
+published record. Read those limits before interpreting a result.
 
 ## Build and preview this manual
 

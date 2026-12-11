@@ -6,7 +6,7 @@ not execute robot trials, grade capabilities, or measure software coverage.
 
 Scenario runs are published by
 [livingproof-verification](https://github.com/Living-Proof-Labs/livingproof-verification).
-This repository publishes the adapter and the stock and Playground configurations.
+This repository publishes the `t1` provider and the stock and Playground configuration records.
 It does not select a world or a scenario, and it does not store run evidence.
 A successful documentation build is not a passing robot grade. This manual does
 not embed scenario results or measured coverage. Native CLI/API generation is
