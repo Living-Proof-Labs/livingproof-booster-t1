@@ -31,6 +31,13 @@ from livingproof_robot import (
 from lpl_t1 import ROOT, controller
 from lpl_t1.pins import sha256
 from lpl_t1.robot import T1Robot, make_robot
+from livingproof_robot import (
+    RobotSchemaError,
+    validate_command,
+    validate_model,
+    validate_observation_values,
+    validate_targets,
+)
 
 # Radians. The policy runs in float32 and gravity is rebuilt from a quaternion.
 ATOL = 1e-5
@@ -307,7 +314,7 @@ def test_importing_the_robot_in_a_fresh_interpreter_loads_no_simulator_or_torch(
 def test_capabilities_apply_and_observe():
     robot = T1Robot()
     assert [(item.name, item.version) for item in robot.capabilities()] == [("locomotion", "1.0")]
-    assert robot.apply({"anything": 1}) is None
+    assert robot.apply({"velocity_command": [0.0, 0.0, 0.0]}) is None
     first = robot.observe()
     assert first.time_s == 0.0 and first.values == {"targets": {}, "tick": 0}
 
@@ -375,3 +382,48 @@ def test_dependency_floors_are_not_exact_pins():
     for prefix in ("livingproof-robot", "onnxruntime", "numpy"):
         (requirement,) = [item for item in project["dependencies"] if item.startswith(prefix)]
         assert ">=" in requirement and "==" not in requirement
+
+
+# --- the livingproof-robot schemas (livingproof-robot#25) ---------------------------------
+
+
+def test_an_unknown_command_key_is_refused_before_the_policy_runs(tmp_path):
+    robot = T1Robot(root=tmp_path)  # no runtime here: loading the policy would fail
+    with pytest.raises(RobotSchemaError, match="'gait' was unexpected"):
+        robot.control({}, {"gait": "walk"})
+
+
+def test_an_unknown_apply_key_is_refused():
+    with pytest.raises(RobotSchemaError, match="'anything' was unexpected"):
+        T1Robot().apply({"anything": 1})
+
+
+def test_real_control_io_passes_the_schemas(sensors):
+    robot = T1Robot()
+    command = {"velocity_command": [0.5, 0.0, 0.0]}
+    validate_command(command)
+    targets = robot.control(sensors, command)
+    validate_targets(targets, robot.model())
+    validate_observation_values(robot.observe())
+    validate_model(robot.model())
+
+
+def test_a_target_for_an_unknown_actuator_is_refused(sensors, monkeypatch):
+    robot = T1Robot()
+    robot.control(sensors, {})  # loads the policy runner
+    monkeypatch.setattr(robot._runner, "act", lambda sensors, velocity: {"not_an_actuator": 0.0})
+    with pytest.raises(RobotSchemaError, match="'not_an_actuator' not among the model's actuators"):
+        robot.control(sensors, {})
+
+
+def test_a_model_the_schema_rejects_is_refused(monkeypatch):
+    monkeypatch.setattr(controller, "BASE_BODY", "")
+    with pytest.raises(RobotSchemaError, match=r"robot_model\['base_body'\]"):
+        T1Robot().model()
+
+
+def test_an_observation_the_schema_rejects_is_refused():
+    robot = T1Robot()
+    robot._targets = {"x": float("nan")}
+    with pytest.raises(RobotSchemaError, match=r"observation_values\['targets'\]\['x'\]"):
+        robot.observe()
