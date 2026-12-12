@@ -80,7 +80,7 @@ jobs:
       - name: Add the T1 robot to the pinned Living Proof image
         id: image
         env:
-          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:5.0.0@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7
+          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:7.0.0@sha256:39bcb86b03ccbf8291254e01e8bc3e9715f7ba28eb0037928318ae0817f0e5cc
           IMAGE: livingproof-t1-verify:${{ github.sha }}
         run: |
           set -euo pipefail
@@ -99,7 +99,7 @@ jobs:
           docker build --tag "$IMAGE" "$RUNNER_TEMP/t1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@397e2c5dd7ed00c82309c8cf09d38f784ad12072 # v6.0.3
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@8c33a7974d6ddfff5117b1efe127df5ee7bbac42 # v7.0.0
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
