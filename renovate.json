@@ -14,8 +14,22 @@
   ],
   "packageRules": [
     {
-      "matchManagers": ["github-actions"],
-      "matchDepNames": ["python"],
+      "description": [
+        "Keep floating setup-python minor versions aligned with the other workflows"
+      ],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "github-releases"
+      ],
+      "matchDepTypes": [
+        "uses-with"
+      ],
+      "matchPackageNames": [
+        "actions/python-versions"
+      ],
+      "matchCurrentValue": "/^3\\.\\d+$/",
       "enabled": false
     }
   ]
