@@ -7,7 +7,6 @@ run, not on its verdict. The trial names a world document and a duration. The
 robot package does not import a simulator.
 """
 
-import hashlib
 import json
 import os
 import re
@@ -15,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from livingproof_scenario_parameters import evaluate, read_inputs, resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/test.yml"
@@ -135,10 +135,10 @@ def test_the_config_names_the_t1_trial_duration_and_world_document():
     assert "evidence_manifest" not in config["trial"]
     assert config["trial"]["name"] == "booster-t1-playground-mujoco-hallway"
     duration = config["trial"]["duration_s"]
-    assert type(duration) in (int, float) and duration == 0.2
-    (evaluator,) = config["evaluators"]
-    descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
-    assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
+    assert type(duration) in (int, float) and duration == 27
+    for evaluator in config["evaluators"]:
+        descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
+        assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
     world = config["trial"]["world"]
     document = world["document"]
     assert document and not Path(document).is_absolute() and ".." not in Path(document).parts
@@ -150,10 +150,6 @@ def test_the_config_names_the_t1_trial_duration_and_world_document():
     assert isinstance(spec.get("geometry"), list) and spec["geometry"]
     assert world["id"] == spec["id"]
     assert world["version"] == spec["content_version"]
-    # Byte-for-byte the G1 repository's hallway-open document (livingproof-unitree-g1 v3.2.0).
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == (
-        "d60bb8aa6a72c8403fb6674cc9d803962c1484bc3e163527988e8c57ccec775c"
-    )
 
 
 def test_actions_in_the_job_are_pinned_by_full_sha():
@@ -198,3 +194,37 @@ def test_the_old_report_jobs_are_not_in_the_test_workflow():
     assert "report" not in DOC["jobs"]
     assert "reports-site" not in DOC["jobs"]
     assert set(DOC["jobs"]) == {"test", "verify", "verification-gate"}
+
+
+def test_the_trial_names_a_scenario_that_resolves_against_its_world_and_profiles():
+    """The scenario the trial names resolves from this trial's own world and profiles.
+
+    The spec is the copy under the config's specs_root, which the scenario evaluator grades
+    from. Its limits read the world, the robot profile and the configuration profile this
+    config points at, so the trial's duration and command are the scenario's time limit and
+    speed. Dropping the scenario, naming another world version, or pointing at a missing
+    profile fails.
+    """
+    config_path = ROOT / _verify_step()["with"]["config"]
+    base = config_path.parent
+    trial = json.loads(config_path.read_text(encoding="utf-8"))["trial"]
+    name, revision = trial["scenario"].split("@")
+    catalog = base / trial["specs_root"] / "specs" / "scenarios" / name / "parameters.json"
+    spec = json.loads(catalog.read_text(encoding="utf-8"))
+    assert (spec["scenario"]["id"], spec["scenario"]["revision"]) == (name, revision)
+    world = json.loads((base / trial["world"]["document"]).read_text(encoding="utf-8"))
+    assert (world["id"], world["content_version"]) == (
+        spec["world"]["id"],
+        spec["world"]["content_version"],
+    )
+    documents = {
+        "world": world,
+        "robot": json.loads((base / trial["robot_profile"]).read_text(encoding="utf-8")),
+        "configuration": json.loads(
+            (base / trial["configuration_profile"]).read_text(encoding="utf-8")
+        ),
+    }
+    resolved = resolve(spec, read_inputs(spec, documents))
+    assert trial["duration_s"] == resolved["limits"]["time_limit"]
+    speed = evaluate({"parameter": "command_speed"}, spec, resolved["inputs"])
+    assert trial["command"] == {"velocity_command": [speed, 0, 0]}

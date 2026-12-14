@@ -9,3 +9,4 @@ artifacts/
 downloads/
 # Documentation generator cache
 .zensical-cache/
+MUJOCO_LOG.TXT
