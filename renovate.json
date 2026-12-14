@@ -12,5 +12,11 @@
     "custom.regex",
     "pep621"
   ],
-  "packageRules": []
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["python"],
+      "enabled": false
+    }
+  ]
 }
