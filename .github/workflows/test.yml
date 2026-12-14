@@ -69,7 +69,7 @@ jobs:
           fetch-depth: 0  # release tags, for the package version
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: '3.12'
+          python-version: '3.12.16'
       - name: Build the T1 wheel
         run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/t1-wheel" .
       # The robot wheel is added on top and does not replace the image's dependencies. The image
