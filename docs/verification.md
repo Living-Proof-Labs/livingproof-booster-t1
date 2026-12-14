@@ -15,7 +15,7 @@ These are explicit remaining recipe-adoption gaps, not claims of full compliance
 
 ## Recorded trial
 
-The `Verify the T1 robot` job records one MuJoCo run of the `t1` robot on pull requests and main. The recorded trial is set in `verifier/verifier.json`. It runs the `walk-hallway@0.2.0` scenario in `hallway-open` 0.2.0 (a copy under `verifier/catalog`) with the T1 playground configuration profile, commanded at 0.5 m/s for the scenario's 27 s limit. The scenario evaluator grades the run alongside Run Integrity, so the run has a scenario and a PASS or FAIL verdict. The profiles are this repository's own `robot.json` and `configurations/playground.json`. The package itself still does not select a world or a scenario for a user's run.
+The `Verify the T1 robot` job records one MuJoCo run of the `t1` robot on pull requests and main. The recorded trial is set in `verifier/verifier.json`. It names a scenario and its world (copies under `verifier/catalog`), and uses this repository's own `robot.json` and configuration profile, at 0.5 m/s for the scenario's 27 s limit. The scenario evaluator grades the run alongside Run Integrity, so the run has a scenario and a PASS or FAIL verdict. Only CI reads that config; the package itself still does not select a world or a scenario.
 
 ## Deployment prerequisites and acceptance
 
