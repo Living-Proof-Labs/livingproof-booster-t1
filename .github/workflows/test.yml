@@ -95,7 +95,7 @@ jobs:
           docker build --tag "$IMAGE" "$RUNNER_TEMP/t1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@ede339861b362fdb8e5ad7e57177df18b9f026d1 # v16.1.3
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@36f601c4c80883d779a66ecb69d7a8bbabd451dc # v16.2.0
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
