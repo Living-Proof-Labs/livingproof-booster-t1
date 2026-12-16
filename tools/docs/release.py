@@ -63,5 +63,29 @@ def published():
     )
 
 
+def tag_checkout():
+    tag = os.environ.get("RELEASE_TAG", "")
+    if not STABLE.fullmatch(tag):
+        raise ValueError("Expected vX.Y.Z")
+    version = tag[1:]
+    expected = os.environ.get("RELEASE_COMMIT", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", expected):
+        raise ValueError("Tag checkout requires RELEASE_COMMIT")
+    release = json.loads(
+        subprocess.check_output(
+            ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}"],
+            text=True,
+        )
+    )
+    return validate_release(
+        release,
+        tag,
+        version,
+        git("rev-parse", "HEAD"),
+        git("rev-parse", f"refs/tags/{tag}^{{commit}}"),
+        expected,
+    )
+
+
 if __name__ == "__main__":
-    {"published": published}[sys.argv[1]]()
+    {"published": published, "tag-checkout": tag_checkout}[sys.argv[1]]()

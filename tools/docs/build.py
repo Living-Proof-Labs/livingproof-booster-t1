@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 
 import yaml
 
-from release import published
+from release import published, tag_checkout
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/docs"
@@ -29,7 +29,9 @@ def build():
     commit = run("git", "rev-parse", "HEAD")
     dirty = bool(run("git", "status", "--porcelain"))
     release = (
-        published()
+        tag_checkout()
+        if os.environ.get("RELEASE_TAG_CHECKOUT") == "true"
+        else published()
         if os.environ.get("RELEASE_TAG") or os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
         else None
     )
@@ -83,6 +85,7 @@ def build():
     (source / "assets").mkdir()
     (source / "assets/brand.css").write_bytes(brand)
     record = {
+        "edition": "release" if release else "development",
         "release": release,
         "source_commit": commit,
         "source_dirty": dirty,
