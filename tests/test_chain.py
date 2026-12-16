@@ -54,6 +54,7 @@ def test_there_is_no_verification_lock_or_evidence_entry_point():
 def _assert_workflow_inputs_are_delivery_only(workflows):
     assert set(workflows) == {
         "docs.yml",
+        "manual-previews.yml",
         "test.yml",
         "release.yml",
         "dispatch-pypi.yml",
