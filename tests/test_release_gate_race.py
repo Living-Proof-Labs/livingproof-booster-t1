@@ -252,6 +252,7 @@ def test_release_workflow_is_one_privileged_call_and_runs_no_repository_code() -
     name, job = "release", jobs["release"]
     assert jobs["deploy-manual"]["permissions"] == {
         "contents": "read",
+        "actions": "read",
         "pages": "write",
         "id-token": "write",
     }
