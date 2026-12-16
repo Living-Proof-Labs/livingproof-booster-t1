@@ -112,7 +112,7 @@ class ReleaseTests(unittest.TestCase):
         deploy = jobs["deploy"]["steps"][-1]
         self.assertEqual(upload["with"]["name"], name)
         self.assertEqual(upload["with"]["retention-days"], 14)
-        self.assertEqual(deploy["with"]["artifact_name"], "${{ needs.build.outputs.pages-name }}")
+        self.assertTrue(deploy["uses"].startswith("actions/deploy-pages@"))
         self.assertEqual(jobs["deploy"]["needs"], "build")
         # A failed-job-only rerun retains the successful build's output; a new
         # complete build gets a different name and cannot collide or overwrite it.
@@ -125,12 +125,13 @@ class ReleaseTests(unittest.TestCase):
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())["jobs"]
         deploy = jobs["deploy"]
         self.assertEqual(
-            deploy["permissions"], {"contents": "read", "pages": "write", "id-token": "write"}
+            deploy["permissions"],
+            {"contents": "read", "actions": "read", "pages": "write", "id-token": "write"},
         )
         steps = deploy["steps"]
         self.assertEqual(steps[-2]["name"], "Require current main inside deployment lock")
         self.assertEqual(
-            steps[-3]["name"], "Require matching ID and name readback of the exact tar"
+            steps[-6]["name"], "Require matching ID and name readback of the exact tar"
         )
         self.assertFalse(any("checkout@" in s.get("uses", "") for s in steps))
         self.assertNotIn("/actions/artifacts/", str(steps))
@@ -154,7 +155,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotEqual(first["with"]["path"], retry["with"]["path"])
             self.assertIn(
                 f"steps.pages-{route}-retry.outputs.download-path",
-                steps[-3]["env"][f"{route.upper()}_READBACK"],
+                steps[-6]["env"][f"{route.upper()}_READBACK"],
             )
 
     def test_native_readback_rejects_wrong_or_missing_bytes_on_either_route(self):
@@ -162,7 +163,7 @@ class ReleaseTests(unittest.TestCase):
         import tempfile
 
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())["jobs"]
-        step = jobs["deploy"]["steps"][-3]
+        step = jobs["deploy"]["steps"][-6]
         for mode in [
             "valid",
             "missing-id",
