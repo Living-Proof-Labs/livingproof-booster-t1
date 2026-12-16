@@ -129,6 +129,7 @@ jobs:
     if: needs.assemble.result == 'success'
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/docs.yml
