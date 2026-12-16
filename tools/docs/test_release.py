@@ -131,7 +131,7 @@ class ReleaseTests(unittest.TestCase):
         steps = deploy["steps"]
         self.assertEqual(steps[-2]["name"], "Require current main inside deployment lock")
         self.assertEqual(
-            steps[-6]["name"], "Require matching ID and name readback of the exact tar"
+            steps[-5]["name"], "Require matching ID and name readback of the exact tar"
         )
         self.assertFalse(any("checkout@" in s.get("uses", "") for s in steps))
         self.assertNotIn("/actions/artifacts/", str(steps))
@@ -155,7 +155,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotEqual(first["with"]["path"], retry["with"]["path"])
             self.assertIn(
                 f"steps.pages-{route}-retry.outputs.download-path",
-                steps[-6]["env"][f"{route.upper()}_READBACK"],
+                steps[-5]["env"][f"{route.upper()}_READBACK"],
             )
 
     def test_native_readback_rejects_wrong_or_missing_bytes_on_either_route(self):
@@ -163,7 +163,7 @@ class ReleaseTests(unittest.TestCase):
         import tempfile
 
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())["jobs"]
-        step = jobs["deploy"]["steps"][-6]
+        step = jobs["deploy"]["steps"][-5]
         for mode in [
             "valid",
             "missing-id",
