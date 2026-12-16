@@ -298,23 +298,49 @@ class ReleaseTests(unittest.TestCase):
         with (
             patch.dict(os.environ, env, clear=True),
             patch.object(subprocess, "check_output", return_value=json.dumps(RELEASE)),
-            patch.object(release, "git", return_value=SHA),
+            patch.object(
+                release,
+                "git",
+                side_effect=lambda *args: "" if args == ("status", "--porcelain") else SHA,
+            ),
         ):
             self.assertEqual(
                 release.tag_checkout(),
                 {"tag": "v1.2.3", "version": "1.2.3", "commit": SHA},
             )
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(
+                release,
+                "git",
+                side_effect=lambda *args: (
+                    " M README.md" if args == ("status", "--porcelain") else SHA
+                ),
+            ),
+            self.assertRaises(ValueError),
+        ):
+            release.tag_checkout()
         for bad_commit in ("", "b" * 40):
             with (
                 self.subTest(bad_commit=bad_commit),
                 patch.dict(os.environ, {**env, "RELEASE_COMMIT": bad_commit}, clear=True),
                 patch.object(subprocess, "check_output", return_value=json.dumps(RELEASE)),
-                patch.object(release, "git", return_value=SHA),
+                patch.object(
+                    release,
+                    "git",
+                    side_effect=lambda *args: "" if args == ("status", "--porcelain") else SHA,
+                ),
                 self.assertRaises(ValueError),
             ):
                 release.tag_checkout()
 
     def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_1(self):
+        import importlib.util
+        import sys
+
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_release_gate import _eval_expr
+
         docs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())
         build_steps = docs["jobs"]["build"]["steps"]
         pack = next(s for s in build_steps if s.get("name") == "Package PR preview artifact")
@@ -334,7 +360,25 @@ class ReleaseTests(unittest.TestCase):
         )
 
         previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
-        steps = previews["jobs"]["publish-previews"]["steps"]
+        job = previews["jobs"]["publish-previews"]
+        for head_repo, event, expected in [
+            ("Living-Proof-Labs/livingproof-booster-t1", "pull_request", True),
+            ("fork-owner/livingproof-booster-t1", "pull_request", False),
+            ("Living-Proof-Labs/livingproof-booster-t1", "push", False),
+        ]:
+            ctx = {
+                "github": {
+                    "repository": "Living-Proof-Labs/livingproof-booster-t1",
+                    "event": {
+                        "workflow_run": {
+                            "event": event,
+                            "head_repository": {"full_name": head_repo},
+                        }
+                    },
+                }
+            }
+            self.assertEqual(bool(_eval_expr(job["if"], ctx)), expected)
+        steps = job["steps"]
         rel_step = next(s for s in steps if s.get("id") == "release")
         self.assertEqual(
             rel_step["uses"],
@@ -357,3 +401,12 @@ class ReleaseTests(unittest.TestCase):
         )
         deploy = next(s for s in steps if s.get("id") == "deployment")
         self.assertEqual(deploy["if"], "steps.assemble.outputs.published == 'true'")
+
+        build_spec = importlib.util.spec_from_file_location(
+            "docs_build", ROOT / "tools/docs/build.py"
+        )
+        build_mod = importlib.util.module_from_spec(build_spec)
+        build_spec.loader.exec_module(build_mod)
+        build_src = Path(build_mod.__file__).read_text()
+        self.assertIn('"edition": "release" if release else "development"', build_src)
+        self.assertIn('os.environ.get("RELEASE_TAG_CHECKOUT") == "true"', build_src)

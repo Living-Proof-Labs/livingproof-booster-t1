@@ -71,6 +71,8 @@ def tag_checkout():
     expected = os.environ.get("RELEASE_COMMIT", "")
     if not re.fullmatch(r"[0-9a-f]{40}", expected):
         raise ValueError("Tag checkout requires RELEASE_COMMIT")
+    if git("status", "--porcelain"):
+        raise ValueError("Tag checkout requires a clean working tree")
     release = json.loads(
         subprocess.check_output(
             ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}"],
