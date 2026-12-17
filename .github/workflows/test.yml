@@ -78,7 +78,7 @@ jobs:
       # simulator packages stay at the versions already in the pinned image.
       - name: Add the T1 robot to the pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4255d1c7184fba466923edc6bfd639df2dada168 # v17.1.2
         with:
           step: prepare-image
           base-image: ghcr.io/living-proof-labs/livingproof:17.1.0@sha256:42eaf22f569618ebf239dad90c9a0c9b9069c1998a5708370a65f874de4bbbd3
@@ -88,13 +88,13 @@ jobs:
           post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
           writable-dirs: /opt/livingproof-booster-t1/.cache/t1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@4255d1c7184fba466923edc6bfd639df2dada168 # v17.1.2
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the t1 robot
         id: verify
-        uses: Living-Proof-Labs/verify-action@050d955361b878045b23816facc35c4747674a2d # v1.7.0
+        uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
         with:
           config: verifier/verifier.json
           output: ${{ runner.temp }}/t1-verify-results

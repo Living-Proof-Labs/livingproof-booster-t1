@@ -45,7 +45,7 @@ jobs:
         if: github.event_name == 'workflow_run' || inputs.release_tag != ''
         run: python3 tools/docs/release.py published
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
         with:
           destination: ${{ runner.temp }}/brand.css
       - name: Build and check manual
@@ -175,7 +175,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: docs.yml
