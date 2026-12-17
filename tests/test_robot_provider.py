@@ -243,6 +243,46 @@ def test_runner_matches_the_playground_reference_trace():
     assert worst <= ATOL
 
 
+def test_t1_robot_control_closes_loop_with_real_policy_runner():
+    """Verify T1Robot.control runs the real PolicyRunner with closed-loop command trimming."""
+    trace = np.load(TRACE)
+    commands = np.asarray(trace["command"], dtype=np.float64)
+    names = [str(name) for name in trace["joint_names"]]
+    norms = np.linalg.norm(commands, axis=1)
+    first_active = int(np.flatnonzero(norms >= 0.01)[0])
+
+    robot = T1Robot()
+    first_active_diff = None
+    later_diff = 0.0
+    for index, command in enumerate(commands):
+        sensors = {
+            "sensors": {
+                "local_linvel": trace["linvel"][index].tolist(),
+                "gyro": trace["gyro"][index].tolist(),
+                "orientation": trace["orientation"][index].tolist(),
+            },
+            "joints": {
+                name: {
+                    "position": float(trace["joint_pos"][index, joint]),
+                    "velocity": float(trace["joint_vel"][index, joint]),
+                }
+                for joint, name in enumerate(names)
+            },
+        }
+        got = _targets(robot.control(sensors, {"velocity_command": command.tolist()}))
+        assert np.all(np.isfinite(got))
+        diff = float(np.abs(got - trace["target"][index]).max())
+        if index < first_active:
+            assert diff <= ATOL
+        elif index == first_active:
+            first_active_diff = diff
+        else:
+            later_diff = max(later_diff, diff)
+
+    assert first_active_diff is not None and first_active_diff <= ATOL
+    assert later_diff > ATOL
+
+
 @pytest.fixture(scope="module")
 def sensors():
     return _sensors()

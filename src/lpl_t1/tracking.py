@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Closed-loop IMU odometry and heading tracking around the Playground velocity policy."""
+"""Closed-loop inertial measurement unit (IMU) odometry and heading tracking.
+
+Wraps the Playground velocity policy with closed-loop velocity and yaw tracking.
+"""
 
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ def _imu_kinematics(sensors: Mapping) -> tuple[float, float, float, float]:
     vx_loc, vy_loc, vz_loc = _vector(sensors, "local_linvel", 3)
     gx, gy, gz = _vector(sensors, "gyro", 3)
     qw, qx, qy, qz = _vector(sensors, "orientation", 4)
-    norm = math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz)
+    norm = math.hypot(qw, qx, qy, qz)
     if not norm > 0.0:
         raise PolicyError("an orientation sensor must give a finite, non-zero w x y z quaternion")
     w, x, y, z = qw / norm, qx / norm, qy / norm, qz / norm
@@ -65,15 +68,15 @@ class VelocityTracker:
     """Wrap an open-loop joystick command with IMU heading and velocity feedback.
 
     Published locomotion policies drift laterally and in yaw under constant open-loop
-    commands. This tracker integrates the IMU ``local_linvel`` rotated by ``orientation``
+    commands. This tracker integrates ``local_linvel`` rotated by ``orientation``
     to maintain an inertial odometry estimate, integrates the requested velocity command
     into a matching reference trajectory, and trims the inner policy command to suppress
     yaw and lateral drift.
     """
 
     def __init__(self, control_dt_s: float) -> None:
-        if not control_dt_s > 0.0:
-            raise ValueError("control_dt_s must be positive")
+        if not (math.isfinite(control_dt_s) and control_dt_s > 0.0):
+            raise ValueError("control_dt_s must be positive and finite")
         self._dt = float(control_dt_s)
         self.reset()
 
@@ -93,8 +96,14 @@ class VelocityTracker:
 
     def track(self, sensors: Mapping, command: Sequence[float]) -> list[float]:
         """Return the trimmed ``[vx, vy, yaw_rate]`` command for the inner policy."""
-        vx_cmd, vy_cmd, wz_cmd = (float(command[0]), float(command[1]), float(command[2]))
-        cmd_norm = math.sqrt(vx_cmd * vx_cmd + vy_cmd * vy_cmd + wz_cmd * wz_cmd)
+        try:
+            values = [float(v) for v in command]
+        except (TypeError, ValueError) as error:
+            raise ValueError("command must be three finite numbers [vx, vy, yaw_rate]") from error
+        if len(values) != 3 or not all(math.isfinite(v) for v in values):
+            raise ValueError("command must be three finite numbers [vx, vy, yaw_rate]")
+        vx_cmd, vy_cmd, wz_cmd = values
+        cmd_norm = math.hypot(vx_cmd, vy_cmd, wz_cmd)
         if cmd_norm < ZERO_COMMAND_NORM:
             self.reset()
             return [vx_cmd, vy_cmd, wz_cmd]
@@ -143,7 +152,7 @@ class VelocityTracker:
         vx_adj = _clip(0.5 * err_x + 0.1 * self._int_x, -0.15, 0.25)
         vy_adj = _clip(0.6 * err_y + 0.2 * self._int_y, -0.25, 0.25)
         yaw_steer = _clip(2.0 * vx_cmd * err_y, -0.30, 0.30)
-        total_yaw_err = _wrap_angle(err_yaw + yaw_steer)
+        total_yaw_err = err_yaw + yaw_steer
         wz_adj = _clip(
             2.0 * total_yaw_err + 0.4 * self._int_yaw + 0.15 * (wz_cmd - wz_in),
             -0.50,
@@ -153,6 +162,6 @@ class VelocityTracker:
         out_vx = _clip(vx_cmd + vx_adj, -MAX_VX, MAX_VX)
         out_vy = _clip(vy_cmd + vy_adj, -MAX_VY, MAX_VY)
         out_wz = _clip(wz_cmd + wz_adj, -MAX_WZ, MAX_WZ)
-        if math.sqrt(out_vx * out_vx + out_vy * out_vy + out_wz * out_wz) < ZERO_COMMAND_NORM:
+        if math.hypot(out_vx, out_vy, out_wz) < ZERO_COMMAND_NORM:
             return [vx_cmd, vy_cmd, wz_cmd]
         return [out_vx, out_vy, out_wz]

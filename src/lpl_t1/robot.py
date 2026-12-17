@@ -33,7 +33,12 @@ VELOCITY_COMMAND = "velocity_command"
 
 
 class T1Robot:
-    """Booster T1 running the Playground joystick policy (the ``playground`` configuration)."""
+    """Booster T1 running the Playground joystick policy (the ``playground`` configuration).
+
+    Instances maintain per-trial policy phase and closed-loop velocity-tracking state across
+    ticks; pass a fresh instance for each independent trial or send a zero command to reset
+    the tracker state.
+    """
 
     def __init__(self, root: Path = ROOT) -> None:
         self._root = Path(root)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Unit tests for closed-loop IMU velocity and heading tracking."""
+"""Unit tests for closed-loop inertial measurement unit (IMU) velocity and heading tracking."""
 
 from __future__ import annotations
 
@@ -31,11 +31,10 @@ def _sensors(
     }
 
 
-def test_tracker_requires_positive_control_dt() -> None:
+@pytest.mark.parametrize("bad_dt", [0.0, -0.02, math.inf, math.nan])
+def test_tracker_requires_positive_control_dt(bad_dt: float) -> None:
     with pytest.raises(ValueError, match="control_dt_s"):
-        VelocityTracker(0.0)
-    with pytest.raises(ValueError, match="control_dt_s"):
-        VelocityTracker(-0.02)
+        VelocityTracker(bad_dt)
 
 
 def test_first_active_tick_anchors_yaw_and_passes_command_through() -> None:
@@ -180,7 +179,7 @@ def test_output_saturation_and_active_command_norm_floor() -> None:
         )
     assert sat_low == [-MAX_VX, -MAX_VY, -MAX_WZ]
 
-    # Active command whose downward trim would fall under ZERO_COMMAND_NORM falls back to raw command.
+    # An active command whose trim dips under ZERO_COMMAND_NORM falls back to raw command.
     tiny_cmd = [0.02, 0.0, 0.0]
     tiny_tracker = VelocityTracker(0.02)
     tiny_tracker.track(_sensors(local_linvel=(0.5, 0.0, 0.0)), tiny_cmd)
@@ -188,6 +187,69 @@ def test_output_saturation_and_active_command_norm_floor() -> None:
         out = tiny_tracker.track(_sensors(local_linvel=(0.5, 0.0, 0.0)), tiny_cmd)
     assert math.hypot(*out) >= ZERO_COMMAND_NORM
     assert out == tiny_cmd
+
+
+def test_pitch_and_roll_project_velocity_and_gyro_with_unnormalized_quaternion() -> None:
+    pitch = 0.25
+    scaled_quat = [
+        3.5 * math.cos(0.5 * pitch),
+        0.0,
+        3.5 * math.sin(0.5 * pitch),
+        0.0,
+    ]
+    pitched_sensors = _sensors(
+        local_linvel=(0.5 * math.cos(pitch), 0.0, 0.5 * math.sin(pitch)),
+        gyro=(0.0, 0.0, 0.0),
+        orientation=scaled_quat,
+    )
+    tracker = VelocityTracker(0.02)
+    cmd = [0.5, 0.0, 0.0]
+    assert tracker.track(pitched_sensors, cmd) == cmd
+    for _ in range(20):
+        out = tracker.track(pitched_sensors, cmd)
+    assert out == pytest.approx(cmd, abs=1e-9)
+
+
+def test_large_yaw_error_with_lateral_steer_keeps_continuous_sign_near_pi() -> None:
+    tracker = VelocityTracker(0.02)
+    cmd = [0.5, 0.0, 0.0]
+    tracker.track(_sensors(local_linvel=(0.5, 0.0, 0.0), orientation=_quat_from_yaw(0.0)), cmd)
+    # Twist robot yaw to -3.0 rad (err_yaw = +3.0 rad) while drifting right (err_y > 0).
+    for _ in range(15):
+        out = tracker.track(
+            _sensors(
+                local_linvel=(0.5, -0.2, 0.0),
+                gyro=(0.0, 0.0, 0.0),
+                orientation=_quat_from_yaw(-3.0),
+            ),
+            cmd,
+        )
+    assert out[2] > 0.4
+
+
+def test_backward_command_reverses_cross_track_yaw_steering() -> None:
+    forward = VelocityTracker(0.02)
+    backward = VelocityTracker(0.02)
+    fwd_cmd = [0.5, 0.0, 0.0]
+    bwd_cmd = [-0.5, 0.0, 0.0]
+
+    forward.track(_sensors(local_linvel=(0.5, 0.0, 0.0)), fwd_cmd)
+    backward.track(_sensors(local_linvel=(-0.5, 0.0, 0.0)), bwd_cmd)
+    for _ in range(20):
+        fwd_out = forward.track(_sensors(local_linvel=(0.5, 0.2, 0.0)), fwd_cmd)
+        bwd_out = backward.track(_sensors(local_linvel=(-0.5, 0.2, 0.0)), bwd_cmd)
+
+    assert fwd_out[1] < 0.0
+    assert bwd_out[1] < 0.0
+    assert fwd_out[2] < 0.0
+    assert bwd_out[2] > 0.0
+
+
+@pytest.mark.parametrize("bad_command", [[0.5, 0.0], [0.5, 0.0, 0.0, 0.0], [0.5, math.nan, 0.0]])
+def test_invalid_command_raises_value_error(bad_command: list[float]) -> None:
+    tracker = VelocityTracker(0.02)
+    with pytest.raises(ValueError, match="command must be three finite numbers"):
+        tracker.track(_sensors(), bad_command)
 
 
 @pytest.mark.parametrize(
@@ -251,9 +313,14 @@ def test_t1_robot_control_wires_velocity_tracker(monkeypatch: pytest.MonkeyPatch
     step1 = _sensors(
         local_linvel=(0.5, 0.2, 0.0), gyro=(0.0, 0.0, 0.3), orientation=_quat_from_yaw(0.05)
     ) | {"joints": joint_obs}
+    zero = _sensors(local_linvel=(0.0, 0.0, 0.0)) | {"joints": joint_obs}
 
     assert robot.control(step0, {"velocity_command": [0.5, 0.0, 0.0]}) == {"j1": 0.1, "j2": -0.1}
+    assert robot.control(step1, {"velocity_command": [0.5, 0.0, 0.0]}) == {"j1": 0.1, "j2": -0.1}
+    assert robot.control(zero, {"velocity_command": [0.0, 0.0, 0.0]}) == {"j1": 0.1, "j2": -0.1}
     assert robot.control(step1, {"velocity_command": [0.5, 0.0, 0.0]}) == {"j1": 0.1, "j2": -0.1}
     assert recorded_commands[0] == [0.5, 0.0, 0.0]
     assert recorded_commands[1][1] < 0.0
     assert recorded_commands[1][2] < 0.0
+    assert recorded_commands[2] == [0.0, 0.0, 0.0]
+    assert recorded_commands[3] == [0.5, 0.0, 0.0]
