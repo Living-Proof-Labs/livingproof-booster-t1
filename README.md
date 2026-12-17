@@ -31,9 +31,9 @@ Living Proof Labs does not train or tune controllers. A robot is validated only 
 - A command whose norm is below 0.01 holds the reported phase at π. The internal phase keeps advancing.
 - Action scale is 1.0. The provider acts on every `control` call (`control_dt_s` 0.02). The simulator owns the physics step.
 
-The test suite keeps a 100-tick regression of `control` against a committed reference trace.
+The test suite keeps a 100-tick regression of `PolicyRunner` against a committed reference trace alongside tests for closed-loop velocity and heading tracking in `T1Robot`.
 
-**Provider.** `livingproof_robot.load_robot("t1")` returns `lpl_t1.robot.T1Robot`, a `Robot` and a `ControllableRobot`. `model()` writes an MJCF under the prepared runtime that includes the pinned robot file and adds the `home` keyframe. `control(sensors, command)` returns 23 position targets keyed by actuator name. `command["velocity_command"]` is `[vx, vy, yaw rate]` and defaults to zero. Importing `lpl_t1.robot` loads no `mujoco`, `torch`, `livingproof_sim` or `livingproof_sim_mujoco`.
+**Provider.** `livingproof_robot.load_robot("t1")` returns `lpl_t1.robot.T1Robot`, a `Robot` and a `ControllableRobot`. `model()` writes an MJCF under the prepared runtime that includes the pinned robot file and adds the `home` keyframe. `control(sensors, command)` returns 23 position targets keyed by actuator name. `command["velocity_command"]` is `[vx, vy, yaw rate]` and defaults to zero; `T1Robot` wraps the policy runner with closed-loop velocity and heading tracking using the declared `local_linvel`, `gyro`, and `orientation` sensors. Importing `lpl_t1.robot` loads no `mujoco`, `torch`, `livingproof_sim` or `livingproof_sim_mujoco`.
 
 ## Tasks
 

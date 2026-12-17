@@ -27,6 +27,7 @@ from livingproof_robot import (
 )
 
 from lpl_t1 import ROOT, controller
+from lpl_t1.tracking import VelocityTracker
 
 VELOCITY_COMMAND = "velocity_command"
 
@@ -37,6 +38,7 @@ class T1Robot:
     def __init__(self, root: Path = ROOT) -> None:
         self._root = Path(root)
         self._runner = None
+        self._tracker: VelocityTracker | None = None
         self._targets: dict[str, float] = {}
         self._tick = 0
         self._actuators: tuple[str, ...] | None = None
@@ -103,7 +105,10 @@ class T1Robot:
             raise ValueError(f"{VELOCITY_COMMAND} must be three finite numbers [vx, vy, yaw rate]")
         if self._runner is None:
             self._runner = controller.runner(self._root)
-        targets = self._runner.act(sensors, velocity)
+        if self._tracker is None:
+            self._tracker = VelocityTracker(controller.control_dt_s(self._root))
+        tracked_velocity = self._tracker.track(sensors, velocity)
+        targets = self._runner.act(sensors, tracked_velocity)
         if self._actuators is None:
             self._actuators = tuple(controller.actuators(self._root))
         validate_targets(targets, self._actuators)

@@ -121,6 +121,7 @@ jobs:
             echo "No recorded run: run_id='$RUN_ID' run_json='$RUN_JSON'" >&2
             exit 1
           fi
+          echo "::notice title=T1 verification::Verdict=$VERDICT run_id=$RUN_ID"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
               echo "### T1 verification run"
