@@ -54,7 +54,12 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
+    wheel_step = _step("Build the T1 wheel")
     step = _step("Add the T1 robot to the pinned")
+    assert STEPS.index(wheel_step) < STEPS.index(step)
+    assert '"$RUNNER_TEMP/t1-wheel"' in wheel_step["run"]
+    assert "sha256sum *.whl > SHA256SUMS" in wheel_step["run"]
+    assert step.get("id") == "image"
     uses = step["uses"]
     assert re.fullmatch(
         r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", uses
@@ -72,7 +77,6 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
     assert "container" not in JOB
     assert "Dockerfile" not in TEXT
     assert "docker build" not in TEXT
-    assert "sha256sum *.whl > SHA256SUMS" in _step("Build the T1 wheel")["run"]
 
     compose = yaml.load((ROOT / "compose.yaml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     dev_image = compose["services"]["packaging"]["image"]
@@ -88,7 +92,7 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
 def test_the_image_build_prepares_the_t1_runtime_inside_the_image():
     """Overlay step sets LIVINGPROOF_BOOSTER_T1_ROOT and unsets it during runtime fetch."""
     with_ = _step("Add the T1 robot to the pinned")["with"]
-    assert "LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in with_["env"]
+    assert "LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in with_["env"].splitlines()
     post_install = with_["post-install"]
     assert (
         "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch"
@@ -99,6 +103,7 @@ def test_the_image_build_prepares_the_t1_runtime_inside_the_image():
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
+    image_step = _step("Add the T1 robot to the pinned")
     shim = _step("Put the image command first on PATH")
     assert re.fullmatch(
         r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", shim["uses"]
@@ -107,10 +112,10 @@ def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs(
         rf"uses: {re.escape(shim['uses'])} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE
     )
     assert shim_match
-    assert shim["uses"] == _step("Add the T1 robot to the pinned")["uses"]
+    assert shim["uses"] == image_step["uses"]
     assert shim["with"]["step"] == "setup-shim"
     assert shim["with"]["image"] == "${{ steps.image.outputs.image }}"
-    assert STEPS.index(shim) < STEPS.index(_verify_step())
+    assert STEPS.index(image_step) < STEPS.index(shim) < STEPS.index(_verify_step())
 
 
 def test_the_robot_is_t1_and_the_simulator_is_mujoco():

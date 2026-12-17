@@ -52,8 +52,8 @@ jobs:
     # and uploads the results folder. The verifier reaches the robot and the simulator only by their
     # registered names. The trial document lives in the verifier config this job passes; the robot
     # package does not import a simulator.
-    # The pinned image ships verifier 18.0.0 and Run Integrity 3.0.10, which record and read the
-    # one named trial. The job leaves the image's robot and simulator packages as they are.
+    # The pinned image ships the matching Verifier and Run Integrity stack, which record and read
+    # the one named trial. The job leaves the image's robot and simulator packages as they are.
     # The job passes when a run is recorded, whatever its verdict.
     # The host runs the actions and the image runs the livingproof command: a container job leaves
     # github.action_path on the host, so verify-action cannot start in one.
@@ -74,9 +74,8 @@ jobs:
         run: |
           python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/t1-wheel" .
           (cd "$RUNNER_TEMP/t1-wheel" && sha256sum *.whl > SHA256SUMS)
-      # The robot wheel is added on top and does not replace the image's dependencies. The image
-      # ships verifier 18.0.0 and Run Integrity 3.0.10, so nothing else is installed. Robot and
-      # simulator packages stay at the versions already in the image.
+      # The robot wheel is added on top and does not replace the image's dependencies. Robot and
+      # simulator packages stay at the versions already in the pinned image.
       - name: Add the T1 robot to the pinned Living Proof image
         id: image
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
