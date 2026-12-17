@@ -54,44 +54,48 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
-    base = _step("Add the T1 robot to the pinned")["env"]["BASE_IMAGE"]
+    step = _step("Add the T1 robot to the pinned")
+    uses = step["uses"]
     assert re.fullmatch(
-        r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base
+        r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", uses
     )
+    uses_match = re.search(rf"uses: {re.escape(uses)} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE)
+    assert uses_match
+    with_ = step["with"]
+    assert with_["step"] == "prepare-image"
+    base = with_["base-image"]
+    base_match = re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", base
+    )
+    assert base_match
+    assert with_["wheel-dir"] == "${{ runner.temp }}/t1-wheel"
     assert "container" not in JOB
-    assert "pip install --no-deps --no-index" in _step("Add the T1 robot to the pinned")["run"]
+    assert "Dockerfile" not in TEXT
+    assert "docker build" not in TEXT
+    assert "sha256sum *.whl > SHA256SUMS" in _step("Build the T1 wheel")["run"]
+
+    compose = yaml.load((ROOT / "compose.yaml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    dev_image = compose["services"]["packaging"]["image"]
+    dev_match = re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)-development@sha256:[0-9a-f]{64}",
+        dev_image,
+    )
+    assert dev_match
+    assert f"v{base_match.group(1)}" == uses_match.group(1)
+    assert dev_match.group(1) == base_match.group(1)
 
 
-def test_the_image_build_prepares_the_t1_runtime_inside_the_image(tmp_path):
-    """The host shell must not expand the image runtime root.
-
-    ``set -u`` on the host step fails if ``$LIVINGPROOF_BOOSTER_T1_ROOT`` is expanded
-    there. The image shell expands it while creating ``.cache/t1-model``. The runtime
-    command runs before that variable is set, because importing the package refuses a
-    root that does not exist yet.
-    """
-    run = _step("Add the T1 robot to the pinned")["run"]
-    script = "\n".join(line for line in run.splitlines() if not line.strip().startswith("docker "))
-    env = {
-        **os.environ,
-        "BASE_IMAGE": _step("Add the T1 robot to the pinned")["env"]["BASE_IMAGE"],
-        "IMAGE": "livingproof-t1-verify:test",
-        "RUNNER_TEMP": str(tmp_path),
-        "GITHUB_OUTPUT": str(tmp_path / "github-output"),
-    }
-    env.pop("LIVINGPROOF_BOOSTER_T1_ROOT", None)
-    (tmp_path / "t1-wheel").mkdir()
-    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    dockerfile = (tmp_path / "t1-wheel" / "Dockerfile").read_text(encoding="utf-8")
-    prepare = "python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch"
-    assert prepare in dockerfile
-    assert "--group playground" in dockerfile and "--group menagerie" in dockerfile
-    assert "ENV LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in dockerfile
-    assert dockerfile.index(prepare) < dockerfile.index("ENV LIVINGPROOF_BOOSTER_T1_ROOT")
-    assert 'mkdir -p "$LIVINGPROOF_BOOSTER_T1_ROOT/.cache/t1-model"' in dockerfile
-    assert 'chmod 1777 "$LIVINGPROOF_BOOSTER_T1_ROOT/.cache/t1-model"' in dockerfile
-    assert env["BASE_IMAGE"] in dockerfile
+def test_the_image_build_prepares_the_t1_runtime_inside_the_image():
+    """Overlay step sets LIVINGPROOF_BOOSTER_T1_ROOT and unsets it during runtime fetch."""
+    with_ = _step("Add the T1 robot to the pinned")["with"]
+    assert "LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in with_["env"]
+    post_install = with_["post-install"]
+    assert (
+        "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch"
+        in post_install
+    )
+    assert "--group playground" in post_install and "--group menagerie" in post_install
+    assert "/opt/livingproof-booster-t1/.cache/t1-model" in with_["writable-dirs"].split()
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
@@ -99,7 +103,11 @@ def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs(
     assert re.fullmatch(
         r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", shim["uses"]
     )
-    assert re.search(rf"uses: {re.escape(shim['uses'])} # v\d+\.\d+\.\d+$", TEXT, re.M)
+    shim_match = re.search(
+        rf"uses: {re.escape(shim['uses'])} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE
+    )
+    assert shim_match
+    assert shim["uses"] == _step("Add the T1 robot to the pinned")["uses"]
     assert shim["with"]["step"] == "setup-shim"
     assert shim["with"]["image"] == "${{ steps.image.outputs.image }}"
     assert STEPS.index(shim) < STEPS.index(_verify_step())
