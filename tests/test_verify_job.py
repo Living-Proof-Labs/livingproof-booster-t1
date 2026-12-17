@@ -89,6 +89,32 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
     assert dev_match.group(1) == base_match.group(1)
 
 
+def test_renovate_tracks_the_overlay_image_version_and_digest():
+    config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+    assert "custom.regex" in config["enabledManagers"]
+    (manager,) = [
+        candidate
+        for candidate in config["customManagers"]
+        if candidate.get("depNameTemplate") == "ghcr.io/living-proof-labs/livingproof"
+    ]
+    assert manager["customType"] == "regex"
+    assert manager["datasourceTemplate"] == "docker"
+    assert manager["versioningTemplate"] == "docker"
+    (file_pattern,) = manager["managerFilePatterns"]
+    assert re.fullmatch(file_pattern[1:-1], WORKFLOW.relative_to(ROOT).as_posix())
+    assert not re.fullmatch(file_pattern[1:-1], ".github/workflows/manual-previews.yml")
+    (regexp,) = manager["matchStrings"]
+    pattern = re.compile(regexp.replace("(?<", "(?P<"))
+    base = _step("Add the T1 robot to the pinned")["with"]["base-image"]
+    tagged, digest = base.rsplit("@", 1)
+    tag = tagged.rsplit(":", 1)[1]
+    (match,) = pattern.finditer(TEXT)
+    assert match.groupdict() == {"currentValue": tag, "currentDigest": digest}
+    assert not pattern.search(TEXT.replace("base-image:", "other-image:"))
+    assert not pattern.search(TEXT.replace(f"@{digest}", ""))
+    assert not pattern.search(TEXT.replace(f"{tag}@", f"{tag}-development@"))
+
+
 def test_the_image_build_prepares_the_t1_runtime_inside_the_image():
     """Overlay step sets LIVINGPROOF_BOOSTER_T1_ROOT and unsets it during runtime fetch."""
     with_ = _step("Add the T1 robot to the pinned")["with"]

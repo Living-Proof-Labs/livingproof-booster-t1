@@ -81,7 +81,7 @@ jobs:
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@a80e7023cb3aa2dcd09c8a6bdb4d1ad3a995f9d3 # v17.2.0
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.1.2@sha256:350e82752c232f491ec485c4a8fb58b0292275d5d5fcb6babb8ed883a1516910
+          base-image: ghcr.io/living-proof-labs/livingproof:17.2.0@sha256:0b2532ecfe804132d502837b4d649169c4704e1a95ab6cf2a8df033ffe731d4a
           wheel-dir: ${{ runner.temp }}/t1-wheel
           env: |
             LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
