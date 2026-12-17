@@ -112,7 +112,9 @@ class ReleaseTests(unittest.TestCase):
         deploy = jobs["deploy"]["steps"][-1]
         self.assertEqual(upload["with"]["name"], name)
         self.assertEqual(upload["with"]["retention-days"], 14)
-        shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+        shared_deploy = (
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+        )
         self.assertTrue(deploy["uses"].startswith(shared_deploy))
         self.assertFalse(deploy["uses"].startswith("actions/deploy-pages@"))
         self.assertEqual(jobs["deploy"]["needs"], "build")
