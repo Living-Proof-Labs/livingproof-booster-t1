@@ -274,7 +274,9 @@ def test_repository_workflows_authenticate_every_main_freshness_read():
     assert FRESHNESS in guard["run"]
     assert "urlopen" not in guard["run"]
     assert 'test "$current" = "$CANDIDATE"' in guard["run"]
-    assert steps[-1]["uses"].startswith("actions/deploy-pages@")
+    shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    assert steps[-1]["uses"].startswith(shared_deploy)
+    assert not steps[-1]["uses"].startswith("actions/deploy-pages@")
     assert steps[-1].get("id") == "deployment"
     assert "always()" not in str(steps[-1].get("if", ""))
 

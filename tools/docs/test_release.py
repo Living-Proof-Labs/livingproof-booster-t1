@@ -112,7 +112,9 @@ class ReleaseTests(unittest.TestCase):
         deploy = jobs["deploy"]["steps"][-1]
         self.assertEqual(upload["with"]["name"], name)
         self.assertEqual(upload["with"]["retention-days"], 14)
-        self.assertTrue(deploy["uses"].startswith("actions/deploy-pages@"))
+        shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+        self.assertTrue(deploy["uses"].startswith(shared_deploy))
+        self.assertFalse(deploy["uses"].startswith("actions/deploy-pages@"))
         self.assertEqual(jobs["deploy"]["needs"], "build")
         # A failed-job-only rerun retains the successful build's output; a new
         # complete build gets a different name and cannot collide or overwrite it.
@@ -334,7 +336,7 @@ class ReleaseTests(unittest.TestCase):
             ):
                 release.tag_checkout()
 
-    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_3(self):
+    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_6(self):
         import importlib.util
         import sys
 
@@ -356,7 +358,11 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(
             assemble["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
+        )
+        self.assertEqual(
+            assemble["with"].get("artifact-name"),
+            "github-pages-${{ github.run_attempt }}",
         )
 
         previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
@@ -382,14 +388,14 @@ class ReleaseTests(unittest.TestCase):
         rel_step = next(s for s in steps if s.get("id") == "release")
         self.assertEqual(
             rel_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
         )
         checkout = next(s for s in steps if "checkout@" in s.get("uses", ""))
         self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
         assemble_step = next(s for s in steps if s.get("id") == "assemble")
         self.assertEqual(
             assemble_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
         )
         self.assertEqual(
             assemble_step["with"],
@@ -397,10 +403,19 @@ class ReleaseTests(unittest.TestCase):
                 "main-dir": "artifacts/docs/html",
                 "preview-workflow": "docs.yml",
                 "output-dir": "${{ runner.temp }}/combined-site",
+                "artifact-name": "github-pages-${{ github.run_attempt }}",
             },
         )
         deploy = next(s for s in steps if s.get("id") == "deployment")
         self.assertEqual(deploy["if"], "steps.assemble.outputs.published == 'true'")
+        self.assertEqual(
+            deploy["uses"],
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
+        )
+        self.assertEqual(
+            deploy["with"].get("artifact_name"),
+            "github-pages-${{ github.run_attempt }}",
+        )
 
         build_spec = importlib.util.spec_from_file_location(
             "docs_build", ROOT / "tools/docs/build.py"
