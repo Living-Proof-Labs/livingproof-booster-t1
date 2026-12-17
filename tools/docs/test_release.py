@@ -334,7 +334,7 @@ class ReleaseTests(unittest.TestCase):
             ):
                 release.tag_checkout()
 
-    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_1(self):
+    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_3(self):
         import importlib.util
         import sys
 
@@ -356,7 +356,7 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(
             assemble["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
         )
 
         previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
@@ -382,14 +382,14 @@ class ReleaseTests(unittest.TestCase):
         rel_step = next(s for s in steps if s.get("id") == "release")
         self.assertEqual(
             rel_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
         )
         checkout = next(s for s in steps if "checkout@" in s.get("uses", ""))
         self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
         assemble_step = next(s for s in steps if s.get("id") == "assemble")
         self.assertEqual(
             assemble_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b",
         )
         self.assertEqual(
             assemble_step["with"],
