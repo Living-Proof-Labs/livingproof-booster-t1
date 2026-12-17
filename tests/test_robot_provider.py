@@ -207,7 +207,7 @@ def test_a_near_zero_command_holds_the_phase_at_pi(sensors):
     assert not np.allclose(moving[-4:], held[-4:], atol=ATOL)
 
 
-def test_control_matches_the_playground_reference_trace():
+def test_runner_matches_the_playground_reference_trace():
     """100 ticks from ``lpl_t1.playground_reference.OnnxController`` (qvel copied).
 
     The first stretch is a zero command, so the phase hold is part of the oracle.
@@ -221,7 +221,7 @@ def test_control_matches_the_playground_reference_trace():
     assert np.any(norms < 0.01) and np.any(norms >= 0.01)
     names = [str(name) for name in trace["joint_names"]]
     assert names == list(controller.actuators())
-    robot = T1Robot()
+    runner = controller.runner()
     worst = 0.0
     for index, command in enumerate(commands):
         sensors = {
@@ -238,9 +238,49 @@ def test_control_matches_the_playground_reference_trace():
                 for joint, name in enumerate(names)
             },
         }
-        got = _targets(robot.control(sensors, {"velocity_command": command.tolist()}))
+        got = _targets(runner.act(sensors, command.tolist()))
         worst = max(worst, float(np.abs(got - trace["target"][index]).max()))
     assert worst <= ATOL
+
+
+def test_t1_robot_control_closes_loop_with_real_policy_runner():
+    """Verify T1Robot.control runs the real PolicyRunner with closed-loop command trimming."""
+    trace = np.load(TRACE)
+    commands = np.asarray(trace["command"], dtype=np.float64)
+    names = [str(name) for name in trace["joint_names"]]
+    norms = np.linalg.norm(commands, axis=1)
+    first_active = int(np.flatnonzero(norms >= 0.01)[0])
+
+    robot = T1Robot()
+    first_active_diff = None
+    later_diff = 0.0
+    for index, command in enumerate(commands):
+        sensors = {
+            "sensors": {
+                "local_linvel": trace["linvel"][index].tolist(),
+                "gyro": trace["gyro"][index].tolist(),
+                "orientation": trace["orientation"][index].tolist(),
+            },
+            "joints": {
+                name: {
+                    "position": float(trace["joint_pos"][index, joint]),
+                    "velocity": float(trace["joint_vel"][index, joint]),
+                }
+                for joint, name in enumerate(names)
+            },
+        }
+        got = _targets(robot.control(sensors, {"velocity_command": command.tolist()}))
+        assert np.all(np.isfinite(got))
+        diff = float(np.abs(got - trace["target"][index]).max())
+        if index < first_active:
+            assert diff <= ATOL
+        elif index == first_active:
+            first_active_diff = diff
+        else:
+            later_diff = max(later_diff, diff)
+
+    assert first_active_diff is not None and first_active_diff <= ATOL
+    assert later_diff > ATOL
 
 
 @pytest.fixture(scope="module")
