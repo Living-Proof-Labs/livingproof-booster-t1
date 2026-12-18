@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@0f9040e51514c6cb24206e8c2fb241b08074cf51 # v1.3.12
         with:
           mode: stage
           distribution: livingproof-booster-t1
@@ -62,7 +62,7 @@ jobs:
           python-version: '3.12'
       # The runner's uv is only for the shared metadata action below; the archives are installed
       # and run in the released shared Living Proof image.
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@0f9040e51514c6cb24206e8c2fb241b08074cf51 # v1.3.12
         with:
           packages-dir: pypi-dist/
       - name: Clean-install each original distribution against its exact tagged lock
@@ -106,7 +106,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
           path: pypi-dist/
           merge-multiple: true
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@0f9040e51514c6cb24206e8c2fb241b08074cf51 # v1.3.12
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
