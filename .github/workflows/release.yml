@@ -24,7 +24,7 @@ jobs:
       github.event.workflow_run.head_sha == github.sha
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.21
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.22
     with:
       draft-release: true
   package:
@@ -79,7 +79,7 @@ jobs:
         run: |
           docker compose run --rm --user "$(id -u):$(id -g)" packaging \
             bash tools/check_python_distributions.sh . dist "$VERSION"
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@35ae90aa92c66f8644096622fe45b4cd9c43830c # v1.3.15
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@a7fd1651c6877fa8d08210cbd6ac92c393e33088 # v1.3.16
         with:
           packages-dir: dist/
       - name: Recheck the pre-test seal and retain it as the original manifest
@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"
           printf '%s\n' "$CHECKSUMS" | cmp - SHA256SUMS
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@6def593948277efc0bbfc57610013f412975f446 # v10.0.44
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@bebe431712be9c97e67d538cbcd707420fc823cd # v10.0.45
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           assets: dist/*.whl dist/*.tar.gz dist/SHA256SUMS
