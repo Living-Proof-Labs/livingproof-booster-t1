@@ -378,7 +378,7 @@ class ReleaseTests(unittest.TestCase):
 
         previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
         self.assertEqual(
-            previews["on"]["workflow_run"]["workflows"],
+            previews.get("on", previews.get(True))["workflow_run"]["workflows"],
             ["Repository manual", "Booster T1 scenario verification"],
         )
         job = previews["jobs"]["publish-previews"]

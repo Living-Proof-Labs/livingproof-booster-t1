@@ -18,6 +18,7 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +32,7 @@ from typing import Any
 API = "https://api.github.com"
 SCENARIO_CONFIGS_GROUP = "livingproof.robot_scenarios"
 ROBOT_NAME = "t1"
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SAFE_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 BAD_TEXT_RE = re.compile(r"[\s\x00-\x1f\x7f]")
 VERSION_RE = re.compile(r"^[^\s@\x00-\x1f\x7f]+$")
@@ -40,6 +42,7 @@ DISPATCH_DIR_RE = re.compile(r"^[1-9][0-9]*-[1-9][0-9]*$")
 MAX_PRIOR_DISPATCHES = 19
 MAX_PRIOR_FILES = 5000
 MAX_PRIOR_BYTES = 250 * 1024 * 1024
+MAX_API_JSON_BYTES = 10 * 1024 * 1024
 MAX_RUNS_JSON_BYTES = 5 * 1024 * 1024
 PAGE_SIZE = 100
 MAX_PAGES = 10
@@ -49,8 +52,23 @@ class ScenarioPreviewError(RuntimeError):
     """Raised when scenario selection, config export, or preview assembly fails."""
 
 
+def _validate_https_url(url: str) -> None:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ScenarioPreviewError(f"Refusing non-HTTPS URL {url!r}.")
+
+
+def _validate_repo(repo: str) -> None:
+    if not REPO_RE.fullmatch(repo):
+        raise ScenarioPreviewError(f"Invalid repository identifier {repo!r}.")
+    owner, name = repo.split("/", 1)
+    if owner in {".", ".."} or name in {".", ".."}:
+        raise ScenarioPreviewError(f"Invalid repository identifier {repo!r}.")
+
+
 class _NoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_https_url(newurl)
         new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new_req is not None:
             new_req.remove_header("Authorization")
@@ -60,7 +78,8 @@ class _NoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoAuthRedirectHandler)
 
 
-def _github_request(url: str, token: str) -> bytes:
+def _github_request(url: str, token: str, *, max_bytes: int = MAX_PRIOR_BYTES) -> bytes:
+    _validate_https_url(url)
     req = urllib.request.Request(
         url,
         headers={
@@ -71,15 +90,22 @@ def _github_request(url: str, token: str) -> bytes:
         },
     )
     with _OPENER.open(req, timeout=30) as resp:
-        return resp.read()
+        chunks: list[bytes] = []
+        total = 0
+        while chunk := resp.read(65536):
+            total += len(chunk)
+            if total > max_bytes:
+                raise ScenarioPreviewError(f"Response from {url!r} exceeds size limit.")
+            chunks.append(chunk)
+        return b"".join(chunks)
 
 
 def make_client(token: str) -> tuple[Callable[[str], Any], Callable[[str], bytes]]:
     def get_json(url: str) -> Any:
-        return json.loads(_github_request(url, token).decode("utf-8"))
+        return json.loads(_github_request(url, token, max_bytes=MAX_API_JSON_BYTES).decode("utf-8"))
 
     def get_bytes(url: str) -> bytes:
-        return _github_request(url, token)
+        return _github_request(url, token, max_bytes=MAX_PRIOR_BYTES)
 
     return get_json, get_bytes
 
@@ -241,6 +267,7 @@ def _paginate(get_json: Callable[[str], Any], url: str, key: str | None = None) 
 
 def find_open_pr_number(repo: str, head_sha: str, get_json: Callable[[str], Any]) -> int | None:
     """Return the lowest open same-repository PR number whose head equals head_sha."""
+    _validate_repo(repo)
     if not SHA_RE.fullmatch(head_sha):
         raise ScenarioPreviewError(f"Invalid commit SHA {head_sha!r}.")
     pulls = _paginate(get_json, f"{API}/repos/{repo}/pulls?state=open")
@@ -361,28 +388,48 @@ def extract_prior_dispatches(
         kept = sorted(available_dirs, key=_sort_key, reverse=True)[:max_keep]
         kept_set = set(kept)
         extracted_files = 0
+        extracted_dirs = 0
         extracted_bytes = 0
-        for info in zf.infolist():
-            posix = PurePosixPath(info.filename)
-            if not posix.parts or posix.parts[0] not in kept_set:
-                continue
-            mode = info.external_attr >> 16
-            file_type = stat.S_IFMT(mode)
-            is_dir = info.is_dir() or file_type == stat.S_IFDIR
-            dest = _validate_zip_member(info.filename, output_root, is_dir=is_dir)
-            if is_dir:
-                dest.mkdir(parents=True, exist_ok=True)
-            else:
-                extracted_files += 1
-                if extracted_files > max_files:
-                    raise ScenarioPreviewError("Prior overlay exceeds file count limit.")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(info, "r") as src, dest.open("wb") as out:
-                    while chunk := src.read(65536):
-                        extracted_bytes += len(chunk)
-                        if extracted_bytes > max_bytes:
-                            raise ScenarioPreviewError("Prior overlay exceeds byte size limit.")
-                        out.write(chunk)
+        with tempfile.TemporaryDirectory(prefix=".prior-staging-", dir=output_root) as staging_name:
+            staging_root = Path(staging_name).resolve()
+            for info in zf.infolist():
+                posix = PurePosixPath(info.filename)
+                if not posix.parts or posix.parts[0] not in kept_set:
+                    continue
+                mode = info.external_attr >> 16
+                file_type = stat.S_IFMT(mode)
+                is_dir = info.is_dir() or file_type == stat.S_IFDIR
+                if len(posix.parts) == 1 and not is_dir:
+                    raise ScenarioPreviewError(f"Unsafe entry in prior artifact: {info.filename!r}")
+                dest = _validate_zip_member(info.filename, staging_root, is_dir=is_dir)
+                if is_dir:
+                    extracted_dirs += 1
+                    if extracted_dirs > max_files:
+                        raise ScenarioPreviewError("Prior overlay exceeds directory count limit.")
+                    dest.mkdir(parents=True, exist_ok=True)
+                else:
+                    extracted_files += 1
+                    if extracted_files > max_files:
+                        raise ScenarioPreviewError("Prior overlay exceeds file count limit.")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info, "r") as src, dest.open("wb") as out:
+                        while chunk := src.read(65536):
+                            extracted_bytes += len(chunk)
+                            if extracted_bytes > max_bytes:
+                                raise ScenarioPreviewError("Prior overlay exceeds byte size limit.")
+                            out.write(chunk)
+            moved: list[str] = []
+            for dirname in kept:
+                staged_dir = staging_root / dirname
+                if not staged_dir.is_dir():
+                    continue
+                target = output_root / dirname
+                if target.exists():
+                    shutil.rmtree(target)
+                shutil.move(str(staged_dir), str(target))
+                moved.append(dirname)
+            kept = moved
+            kept_set = set(kept)
 
     by_dir: dict[str, dict[str, Any]] = {}
     for item in prior_meta:
@@ -428,6 +475,7 @@ def find_prior_overlay_url(
     get_json: Callable[[str], Any],
 ) -> str | None:
     """Return the download URL of the newest prior unexpired overlay for exact head_sha."""
+    _validate_repo(repo)
     encoded_wf = urllib.parse.quote(workflow, safe="")
     encoded_artifact = urllib.parse.quote(artifact_name, safe="")
     runs_url = (
@@ -549,7 +597,7 @@ def render_preview_index(repo: str, head_sha: str, dispatches: list[dict[str, An
         run_url = str(entry.get("run_url") or "")
         link_html = (
             f' &middot; <a href="{html.escape(run_url, quote=True)}">workflow run</a>'
-            if run_url.startswith(("https://", "http://"))
+            if run_url.startswith("https://")
             else ""
         )
         verdict_items = []

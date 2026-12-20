@@ -65,6 +65,7 @@ expected_scenarios = {
     path.stem: json.loads(path.read_text(encoding="utf-8"))
     for path in sorted((source / "verifier" / "scenarios").glob("*.json"))
 }
+assert expected_scenarios, "no scenario configs found in verifier/scenarios"
 matches = list(metadata.entry_points(group="livingproof.robot_scenarios", name="t1"))
 assert len(matches) == 1, matches
 scenario_dir = matches[0].load()()

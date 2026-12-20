@@ -510,3 +510,77 @@ def test_scenario_preview_edge_cases(tmp_path: Path):
         )
         is None
     )
+
+    # Atomic extraction leaves output_dir clean if extraction fails mid-way.
+    partial_zip = io.BytesIO()
+    with zipfile.ZipFile(partial_zip, "w") as zf:
+        zf.writestr("100-1/a.html", "123456")
+        zf.writestr("100-1/b.html", "789012")
+    atomic_out = tmp_path / "atomic-out"
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="byte size limit"):
+        scenario_preview.extract_prior_dispatches(
+            partial_zip.getvalue(), atomic_out, exclude_dir="200-1", max_bytes=10
+        )
+    assert list(atomic_out.iterdir()) == []
+
+    # Top-level regular file named like a dispatch directory is rejected.
+    file_dispatch_zip = io.BytesIO()
+    with zipfile.ZipFile(file_dispatch_zip, "w") as zf:
+        zf.writestr("100-1", "not a directory")
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="Unsafe entry"):
+        scenario_preview.extract_prior_dispatches(
+            file_dispatch_zip.getvalue(), tmp_path / "file-dispatch", exclude_dir="200-1"
+        )
+
+    # HTTP client rejects non-HTTPS URLs and redirects, and caps streamed reads.
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="non-HTTPS"):
+        scenario_preview._github_request("http://example.invalid/data", "tok")
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="non-HTTPS"):
+        scenario_preview._NoAuthRedirectHandler().redirect_request(
+            None, None, 302, "Found", {}, "http://example.invalid/next"
+        )
+
+    class _FakeResp:
+        def __init__(self, data: bytes):
+            self._buf = io.BytesIO(data)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+    orig_open = scenario_preview._OPENER.open
+    try:
+        scenario_preview._OPENER.open = lambda _req, timeout=30: _FakeResp(b"x" * 100)
+        with pytest.raises(scenario_preview.ScenarioPreviewError, match="exceeds size limit"):
+            scenario_preview._github_request("https://example.invalid/big", "tok", max_bytes=50)
+    finally:
+        scenario_preview._OPENER.open = orig_open
+
+    # Repo identifier validation rejects traversal/invalid shapes.
+    for bad_repo in ("../evil", "owner/repo/extra", "owner/..", "owner with spaces/repo"):
+        with pytest.raises(scenario_preview.ScenarioPreviewError, match="Invalid repository"):
+            scenario_preview.find_open_pr_number(bad_repo, sha, lambda _u: [])
+        with pytest.raises(scenario_preview.ScenarioPreviewError, match="Invalid repository"):
+            scenario_preview.find_prior_overlay_url(
+                bad_repo, "scenarios.yml", "pr-preview-reports", sha, 200, lambda _u: {}
+            )
+
+    # render_preview_index rejects http:// run_url links (https:// only).
+    http_rendered = scenario_preview.render_preview_index(
+        repo,
+        sha,
+        [
+            {
+                "dir": "100-1",
+                "run_id": "100",
+                "run_attempt": "1",
+                "run_url": "http://example.invalid",
+            }
+        ],
+    )
+    assert "http://example.invalid" not in http_rendered
