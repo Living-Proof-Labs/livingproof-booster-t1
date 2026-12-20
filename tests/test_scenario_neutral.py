@@ -24,6 +24,8 @@ DECLARED_SUPPORT = (
     "tests/test_supported_scenarios.py",
     # The verify job's trial document names the world. The provider does not.
     "tests/test_verify_job.py",
+    # Packaged scenario verification configs and manual workflow test (#246).
+    "tests/test_scenarios_workflow.py",
 )
 SKIP_DIRS = {
     ".git",
@@ -117,6 +119,25 @@ def test_workflows_have_no_world_or_scenario_inputs():
     assert workflows
     for path in workflows:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if path.name == "scenarios.yml":
+            triggers = document.get("on", document.get(True))
+            assert set(triggers) == {"workflow_dispatch"}
+            assert set(triggers["workflow_dispatch"]["inputs"]) == {"scenario"}
+            assert set(document["jobs"]["plan"]["outputs"]) == {
+                "scenarios",
+                "source_sha",
+                "pr_number",
+            }
+            assert set(document["jobs"]["verify"]["strategy"]["matrix"]) == {"scenario"}
+            keys = set()
+            _keys(document, keys)
+            assert "world" not in keys and "worlds" not in keys
+            for job in (document.get("jobs") or {}).values():
+                assert "with" not in job or SELECTION_KEYS.isdisjoint(job["with"])
+                uses = job.get("uses", "")
+                assert isinstance(uses, str)
+                assert not NAMES.search(uses)
+            continue
         keys = set()
         _keys(document, keys)
         assert SELECTION_KEYS.isdisjoint(keys), path.name

@@ -96,6 +96,10 @@ def test_renovate_tracks_the_overlay_image_version_and_digest():
         candidate
         for candidate in config["customManagers"]
         if candidate.get("depNameTemplate") == "ghcr.io/living-proof-labs/livingproof"
+        and any(
+            re.fullmatch(pattern[1:-1], WORKFLOW.relative_to(ROOT).as_posix())
+            for pattern in candidate.get("managerFilePatterns", [])
+        )
     ]
     assert manager["customType"] == "regex"
     assert manager["datasourceTemplate"] == "docker"

@@ -55,6 +55,7 @@ def _assert_workflow_inputs_are_delivery_only(workflows):
     assert set(workflows) == {
         "docs.yml",
         "manual-previews.yml",
+        "scenarios.yml",
         "test.yml",
         "release.yml",
         "dispatch-pypi.yml",
@@ -63,6 +64,15 @@ def _assert_workflow_inputs_are_delivery_only(workflows):
     for name, text in workflows.items():
         document = yaml.safe_load(text)
         triggers = document.get("on", document.get(True))
+        if name == "scenarios.yml":
+            assert set(triggers) == {"workflow_dispatch"}
+            inputs = triggers["workflow_dispatch"]["inputs"]
+            assert set(inputs) == {"scenario"}
+            scenario = inputs["scenario"]
+            assert scenario["type"] == "string" and scenario["default"] == ""
+            assert set(scenario) <= {"description", "type", "default", "required"}
+            assert scenario.get("required", False) is False
+            continue
         assert "pull-requests:" not in text
         if name == "publish-pypi.yml":
             assert set(triggers) == {"workflow_dispatch"}

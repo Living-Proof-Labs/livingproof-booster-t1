@@ -368,30 +368,46 @@ class ReleaseTests(unittest.TestCase):
             pins.add(pin)
 
         check_publisher(assemble["uses"], "publish-pr-previews")
+        self.assertEqual(assemble["with"].get("overlay-workflow"), "scenarios.yml")
+        self.assertEqual(assemble["with"].get("overlay-artifact"), "pr-preview-reports")
+        self.assertEqual(assemble["with"].get("overlay-subdir"), "scenarios")
         self.assertEqual(
             assemble["with"].get("artifact-name"),
             "github-pages-${{ github.run_attempt }}",
         )
 
         previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
+        self.assertEqual(
+            previews.get("on", previews.get(True))["workflow_run"]["workflows"],
+            ["Repository manual", "Booster T1 scenario verification"],
+        )
         job = previews["jobs"]["publish-previews"]
-        for head_repo, event, expected in [
-            ("Living-Proof-Labs/livingproof-booster-t1", "pull_request", True),
-            ("fork-owner/livingproof-booster-t1", "pull_request", False),
-            ("Living-Proof-Labs/livingproof-booster-t1", "push", False),
+        repo = "Living-Proof-Labs/livingproof-booster-t1"
+        fork_repo = f"fork-owner/{repo.split('/')[1]}"
+        for wf_path, head_repo, event, conclusion, expected in [
+            (".github/workflows/docs.yml", repo, "pull_request", "success", True),
+            (".github/workflows/scenarios.yml", repo, "workflow_dispatch", "success", True),
+            (".github/workflows/docs.yml", fork_repo, "pull_request", "success", False),
+            (".github/workflows/docs.yml", repo, "push", "success", False),
+            (".github/workflows/docs.yml", repo, "workflow_dispatch", "success", False),
+            (".github/workflows/scenarios.yml", repo, "workflow_dispatch", "failure", False),
+            (".github/workflows/scenarios.yml", fork_repo, "workflow_dispatch", "success", False),
+            (".github/workflows/scenarios.yml", repo, "pull_request", "success", False),
         ]:
             ctx = {
                 "github": {
-                    "repository": "Living-Proof-Labs/livingproof-booster-t1",
+                    "repository": repo,
                     "event": {
                         "workflow_run": {
+                            "path": wf_path,
                             "event": event,
+                            "conclusion": conclusion,
                             "head_repository": {"full_name": head_repo},
                         }
                     },
                 }
             }
-            self.assertEqual(bool(_eval_expr(job["if"], ctx)), expected)
+            self.assertEqual(bool(_eval_expr(job["if"], ctx)), expected, ctx)
         steps = job["steps"]
         rel_step = next(s for s in steps if s.get("id") == "release")
         check_publisher(rel_step["uses"], "resolve-latest-release")
@@ -404,6 +420,9 @@ class ReleaseTests(unittest.TestCase):
             {
                 "main-dir": "artifacts/docs/html",
                 "preview-workflow": "docs.yml",
+                "overlay-workflow": "scenarios.yml",
+                "overlay-artifact": "pr-preview-reports",
+                "overlay-subdir": "scenarios",
                 "output-dir": "${{ runner.temp }}/combined-site",
                 "artifact-name": "github-pages-${{ github.run_attempt }}",
             },

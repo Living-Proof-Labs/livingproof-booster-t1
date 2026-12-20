@@ -32,6 +32,7 @@ for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_boos
     cd "$temp"
     "$envdir/bin/python" -I - "$source" "$version" <<'PY'
 import importlib.metadata as metadata
+import json
 from pathlib import Path
 import sys
 
@@ -60,6 +61,24 @@ for name in (
     "runner.json",
 ):
     assert (ROOT / name).read_bytes() == (source / name).read_bytes(), name
+expected_scenarios = {
+    path.stem: json.loads(path.read_text(encoding="utf-8"))
+    for path in sorted((source / "verifier" / "scenarios").glob("*.json"))
+}
+assert expected_scenarios, "no scenario configs found in verifier/scenarios"
+matches = list(metadata.entry_points(group="livingproof.robot_scenarios", name="t1"))
+assert len(matches) == 1, matches
+scenario_dir = matches[0].load()()
+scenario_configs = {
+    entry.name[:-5]: json.loads(entry.read_text(encoding="utf-8"))
+    for entry in sorted(scenario_dir.iterdir(), key=lambda item: item.name)
+    if entry.name.endswith(".json")
+}
+assert scenario_configs == expected_scenarios
+import livingproof_robot
+if hasattr(livingproof_robot, "validate_scenario_configs"):
+    assert livingproof_robot.validate_scenario_configs("t1") == expected_scenarios
+print(f"Validated {len(scenario_configs)} packaged Booster T1 scenario configs.")
 PY
     "$envdir/bin/python" -m lpl_t1.runtime "$runtime" --fetch --group playground --group menagerie
     LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - <<'PY'
