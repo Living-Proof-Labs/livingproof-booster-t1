@@ -130,7 +130,16 @@ def test_model_fields_name_the_playground_t1():
     model = T1Robot().model()
     assert (model.format, model.base_body, model.keyframe) == ("mjcf", "Trunk", "home")
     assert model.control_dt_s == 0.02
-    assert model.sensors == ("local_linvel", "gyro", "orientation")
+    assert model.sensors == (
+        "local_linvel",
+        "gyro",
+        "orientation",
+        "range_front",
+        "range_front_left",
+        "range_front_right",
+        "range_left",
+        "range_right",
+    )
     assert len(model.actuators) == 23 == len(set(model.actuators))
 
 

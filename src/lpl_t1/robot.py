@@ -27,6 +27,7 @@ from livingproof_robot import (
 )
 
 from lpl_t1 import ROOT, controller
+from lpl_t1.steering import RangefinderSteerer
 from lpl_t1.tracking import VelocityTracker
 
 VELOCITY_COMMAND = "velocity_command"
@@ -44,6 +45,7 @@ class T1Robot:
         self._root = Path(root)
         self._runner = None
         self._tracker: VelocityTracker | None = None
+        self._steerer = RangefinderSteerer()
         self._targets: dict[str, float] = {}
         self._tick = 0
         self._actuators: tuple[str, ...] | None = None
@@ -112,7 +114,8 @@ class T1Robot:
             self._runner = controller.runner(self._root)
         if self._tracker is None:
             self._tracker = VelocityTracker(controller.control_dt_s(self._root))
-        tracked_velocity = self._tracker.track(sensors, velocity)
+        steered_velocity = self._steerer.steer(sensors, velocity)
+        tracked_velocity = self._tracker.track(sensors, steered_velocity)
         targets = self._runner.act(sensors, tracked_velocity)
         if self._actuators is None:
             self._actuators = tuple(controller.actuators(self._root))
