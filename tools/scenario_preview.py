@@ -585,7 +585,14 @@ def summarize_report_index(report_dir: Path) -> list[dict[str, str]]:
     return rows
 
 
-def render_preview_index(repo: str, head_sha: str, dispatches: list[dict[str, Any]]) -> str:
+def render_preview_index(
+    repo: str,
+    head_sha: str,
+    dispatches: list[dict[str, Any]],
+    *,
+    is_default_branch: bool = False,
+    pr_number: str = "",
+) -> str:
     """Render an accessible static HTML index for all dispatches on one commit."""
     sections = []
     for entry in dispatches:
@@ -620,6 +627,11 @@ def render_preview_index(repo: str, head_sha: str, dispatches: list[dict[str, An
     body = "\n".join(sections) if sections else "<p>No scenario dispatches recorded yet.</p>"
     escaped_repo = html.escape(repo)
     escaped_sha = html.escape(head_sha[:12])
+    back_label = (
+        "Back to PR manual preview"
+        if not is_default_branch and pr_number and POS_INT_RE.fullmatch(pr_number)
+        else "Back to manual"
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -653,7 +665,7 @@ def render_preview_index(repo: str, head_sha: str, dispatches: list[dict[str, An
 <body>
   <h1>Booster T1 Scenario Verification Reports</h1>
   <p class="meta">
-    Commit <code>{escaped_sha}</code> &middot; <a href="../">&larr; Back to PR manual preview</a>
+    Commit <code>{escaped_sha}</code> &middot; <a href="../">&larr; {back_label}</a>
   </p>
   <p>
     Measured results from manual non-blocking dispatches against the candidate wheel.
@@ -682,6 +694,7 @@ def render_summary(
     base_preview_url: str,
     pr_number: str,
     run_url: str,
+    is_default_branch: bool = False,
 ) -> str:
     """Render a Markdown summary for GITHUB_STEP_SUMMARY."""
     dirname = f"{run_id}-{run_attempt}"
@@ -695,7 +708,23 @@ def render_summary(
         f"- Workflow run: {run_url}",
         "",
     ]
-    if pr_number and POS_INT_RE.fullmatch(pr_number):
+    if is_default_branch:
+        base = base_preview_url.rstrip("/")
+        index_url = f"{base}/scenarios/"
+        lines.extend(
+            [
+                f"- Main scenario report index (published after this run succeeds): {index_url}",
+                f"- This dispatch report: {index_url}{dirname}/",
+            ]
+        )
+        if pr_number and POS_INT_RE.fullmatch(pr_number):
+            pr_index_url = f"{base}/pr/{pr_number}/scenarios/"
+            lines.append(
+                f"- Matching open PR preview index: {pr_index_url} "
+                f"(report: {pr_index_url}{dirname}/)"
+            )
+        lines.append("")
+    elif pr_number and POS_INT_RE.fullmatch(pr_number):
         base = base_preview_url.rstrip("/")
         index_url = f"{base}/pr/{pr_number}/scenarios/"
         lines.extend(
@@ -707,11 +736,9 @@ def render_summary(
         )
     else:
         baseline_note = (
-            "- PR preview: none (no open same-repository PR matched this commit, "
-            "such as a baseline dispatch on `main`). The `pr-preview-reports` artifact "
-            "is retained for 14 days on this workflow run; publishing baseline dispatches "
-            "outside `pr/<number>/` is tracked in "
-            "Living-Proof-Labs/living-proof-labs.github.io#222."
+            "- Preview: none (no open same-repository PR matched this commit, "
+            "and this dispatch was not on the default branch). The `pr-preview-reports` "
+            "artifact is retained for 14 days on this workflow run."
         )
         lines.extend([baseline_note, ""])
     lines.extend(
@@ -752,6 +779,7 @@ def assemble_preview(
     base_preview_url: str,
     run_url: str,
     verify_result: str,
+    is_default_branch: bool = False,
     token: str = "",
     summary_file: Path | None = None,
     get_json: Callable[[str], Any] | None = None,
@@ -816,7 +844,14 @@ def assemble_preview(
     )
     (output_dir / "runs.json").write_text(json.dumps(dispatches, indent=2) + "\n", encoding="utf-8")
     (output_dir / "index.html").write_text(
-        render_preview_index(repo, head_sha, dispatches), encoding="utf-8"
+        render_preview_index(
+            repo,
+            head_sha,
+            dispatches,
+            is_default_branch=is_default_branch,
+            pr_number=pr_number,
+        ),
+        encoding="utf-8",
     )
     if summary_file is not None:
         summary = render_summary(
@@ -829,6 +864,7 @@ def assemble_preview(
             base_preview_url=base_preview_url,
             pr_number=pr_number,
             run_url=run_url,
+            is_default_branch=is_default_branch,
         )
         with summary_file.open("a", encoding="utf-8") as handle:
             handle.write(summary)
@@ -875,6 +911,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     preview_cmd.add_argument("--run-url", default="")
     preview_cmd.add_argument("--verify-result", default="unknown")
+    preview_cmd.add_argument("--is-default-branch", action="store_true")
     preview_cmd.add_argument("--summary-file", type=Path, default=None)
 
     args = parser.parse_args(argv)
@@ -929,6 +966,7 @@ def main(argv: list[str] | None = None) -> int:
                 base_preview_url=args.base_preview_url,
                 run_url=args.run_url,
                 verify_result=args.verify_result,
+                is_default_branch=args.is_default_branch,
                 token=token,
                 summary_file=args.summary_file,
             )
