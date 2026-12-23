@@ -1,0 +1,26 @@
+{
+  "source_repository": "https://github.com/Living-Proof-Labs/livingproof-health",
+  "source_release": "v1.8.0",
+  "source_commit": "f9a9652dfd678abd4266111bc1addcbd2a4e7af1",
+  "fixtures_last_commit": "d7c051fbf37a6392c2ec4cec9bde26e60c0734ad",
+  "source_path": "tests/fixtures/observations",
+  "note": "Copied unchanged from livingproof-health v1.8.0 (three samples each of real Booster T1 MuJoCo and Gazebo runs).",
+  "files": {
+    "gazebo-t1-robot.mcap": {
+      "sha256": "b55e23fd8abfad68190d1691c151e22cd0b5a164443b4adfd63f070f6c32e716",
+      "bytes": 1743
+    },
+    "gazebo-t1-sim.mcap": {
+      "sha256": "5ab7689ace4e9524236766d035f5ede361482a838bc618cb8dde539fcd412efe",
+      "bytes": 3135
+    },
+    "mujoco-t1-robot.mcap": {
+      "sha256": "c443b6174fe70c211a29854f497feb53cbb8c81f51d876cc915d051424e2e2c8",
+      "bytes": 1746
+    },
+    "mujoco-t1-sim.mcap": {
+      "sha256": "1a6ebd23a99f119f66ff7306a422f72dfb12aa425583d3247bdb8914fff2d625",
+      "bytes": 3401
+    }
+  }
+}
