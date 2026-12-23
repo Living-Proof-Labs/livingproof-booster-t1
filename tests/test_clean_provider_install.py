@@ -45,7 +45,11 @@ def test_clean_wheel_install_resolves_t1_without_the_simulator(tmp_path: Path):
         ]
     )
     runtime = tmp_path / "runtime"
-    _run([str(python), "-I", "-m", "lpl_t1.runtime", str(runtime)])
+    # The shared development image sets LIVINGPROOF_BOOSTER_T1_ROOT to its prior released
+    # runtime; unset it so importing the candidate wheel prepares a fresh runtime directory.
+    prepare_env = os.environ.copy()
+    prepare_env.pop("LIVINGPROOF_BOOSTER_T1_ROOT", None)
+    _run([str(python), "-I", "-m", "lpl_t1.runtime", str(runtime)], env=prepare_env)
     cache = ROOT / ".cache"
     assert cache.is_dir(), "the session fixture must have fetched the pins"
     shutil.copytree(cache, runtime / ".cache")

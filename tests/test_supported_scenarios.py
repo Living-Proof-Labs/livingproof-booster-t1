@@ -16,7 +16,18 @@ from lpl_t1.pins import local
 
 SPECS_COMMIT = "57317e617014a6df97bb7fba9d92a890af8d42e5"
 SCHEMA = "specs/robots/robot-manifest.schema.json"
-DECLARED = ["walk-hallway", "walk-corner", "walk-corner-left", "walk-corner-right"]
+DECLARED = [
+    "walk-hallway",
+    "walk-corner",
+    "walk-corner-left",
+    "walk-corner-right",
+    "walk-hallway-coaming-step-over",
+    "walk-hallway-threshold-5cm",
+    "walk-hallway-threshold-15cm",
+    "walk-hallway-doorway-90cm",
+    "walk-hallway-doorway-80cm",
+    "walk-hallway-watertight-doorway",
+]
 
 
 def _validate(document: dict) -> None:
