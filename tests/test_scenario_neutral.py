@@ -55,7 +55,7 @@ def _text_files():
     for path in sorted(ROOT.rglob("*")):
         if not path.is_file() or _skipped(path) or path.resolve() == GUARD:
             continue
-        if path.suffix.lower() in {".stl", ".png", ".jpg", ".pyc", ".whl"}:
+        if path.suffix.lower() in {".mcap", ".stl", ".png", ".jpg", ".pyc", ".whl"}:
             continue
         yield path
 
