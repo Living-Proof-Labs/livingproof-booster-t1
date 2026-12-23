@@ -74,36 +74,43 @@ EXPECTED_SCENARIOS = {
         "world": {"id": "hallway-corner", "version": "0.3.0"},
         "duration_s": 54,
     },
-    # Phase A doorway and threshold scenarios (#262), matching G1 reference (#269 / PR #271).
+    # Phase A doorway and threshold scenarios (#262, #265): Phase A specs omit command, so T1
+    # configs supply T1's standard forward velocity_command matching walk-hallway.json.
     "walk-hallway-coaming-step-over": {
         "configuration": "playground",
         "scenario": "walk-hallway-coaming-step-over@0.1.0",
         "world": {"id": "hallway-open", "version": "0.3.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
     "walk-hallway-threshold-5cm": {
         "configuration": "playground",
         "scenario": "walk-hallway-threshold-5cm@0.1.0",
         "world": {"id": "hallway-open", "version": "0.4.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
     "walk-hallway-threshold-15cm": {
         "configuration": "playground",
         "scenario": "walk-hallway-threshold-15cm@0.1.0",
         "world": {"id": "hallway-open", "version": "0.5.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
     "walk-hallway-doorway-90cm": {
         "configuration": "playground",
         "scenario": "walk-hallway-doorway-90cm@0.1.0",
         "world": {"id": "hallway-open", "version": "0.6.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
     "walk-hallway-doorway-80cm": {
         "configuration": "playground",
         "scenario": "walk-hallway-doorway-80cm@0.1.0",
         "world": {"id": "hallway-open", "version": "0.7.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
     "walk-hallway-watertight-doorway": {
         "configuration": "playground",
         "scenario": "walk-hallway-watertight-doorway@0.1.0",
         "world": {"id": "hallway-open", "version": "0.8.0"},
+        "command": {"velocity_command": [0.5, 0, 0]},
     },
 }
 
@@ -786,9 +793,9 @@ def test_default_branch_report_links_and_cli(tmp_path: Path, monkeypatch: pytest
         assert ("--is-default-branch" in recorded) is expected_flag
 
 
-# Phase A doorway and threshold scenarios (#262). These specs omit ``command``, so the
-# verifier records UNSUPPORTED (precondition scenario_supported) unless manifest.json
-# names the scenario id.
+# Phase A doorway and threshold scenarios (#262, #265). These specs omit ``command``, so
+# the verifier records UNSUPPORTED (precondition scenario_supported) unless manifest.json
+# names the scenario id, and T1's configs supply ``velocity_command`` matching walk-hallway.json.
 PHASE_A_SCENARIOS = (
     "walk-hallway-coaming-step-over",
     "walk-hallway-threshold-5cm",
@@ -816,7 +823,8 @@ def test_phase_a_scenario_is_packaged_and_declared_supported(scenario_id: str):
     assert trial["scenario"].split("@")[0] == scenario_id
     assert trial["world"]["id"] == "hallway-open"
     assert trial["configuration"] == "playground"
-    assert not {"robot", "sim", "name", "duration_s", "command"} & set(trial)
+    assert trial["command"] == {"velocity_command": [0.5, 0, 0]}
+    assert not {"robot", "sim", "name", "duration_s"} & set(trial)
     assert "evaluators" not in config
 
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
