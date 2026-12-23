@@ -27,6 +27,13 @@ DECLARED = [
     "walk-hallway-doorway-90cm",
     "walk-hallway-doorway-80cm",
     "walk-hallway-watertight-doorway",
+    "climb-stairs-straight",
+    "descend-stairs-straight",
+    "walk-ramp-ada-incline",
+    "walk-ramp-ada-decline",
+    "walk-ramp-industrial-incline",
+    "hold-ramp-industrial-slope",
+    "walk-floor-uneven",
 ]
 
 
