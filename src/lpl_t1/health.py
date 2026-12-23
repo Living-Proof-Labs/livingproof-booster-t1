@@ -41,6 +41,8 @@ from livingproof_health import HealthItem, HealthItemResult, Threshold
 from lpl_t1 import _BUNDLED_ROOT, ROOT
 
 CONFIGURATIONS = ("playground", "stock")
+# Matches the active T1Robot controller in lpl_t1.controller (robot.json lists "stock" as
+# the historical default; both profiles currently share 0.67 m nominal / 0.44 m fall height).
 DEFAULT_CONFIGURATION = "playground"
 
 # Simulator and robot observations are recorded at the 50 Hz control rate (20 ms).
@@ -79,7 +81,7 @@ REAL_ROBOT_ONLY_ITEMS = {
         None,
     ),
     "real.motor_torque": (
-        ("motor_torque", "motor_torques", "torque", "torques", "tau_est"),
+        ("motor_torque", "motor_torques", "torque", "torques"),
         "Booster T1 motor torques",
         "N*m",
     ),
@@ -103,7 +105,7 @@ _FOOT_BODIES = (
     "right_foot_4",
 )
 _MCAP_CLOCK = "mcap-log-time"
-_target_cache: dict[tuple[str, int, int, str, str], dict[int, tuple[dict, int]]] = {}
+_target_cache: dict[tuple[str, int, int, str, str], dict[int, tuple[dict, int, str | None]]] = {}
 
 
 def _finite(value) -> bool:
@@ -329,19 +331,23 @@ class T1HealthAdapter:
         targets = items.get("actuator_targets")
         joint_time = observed
         target_time = observed
+        target_availability = _availability(snapshot, "actuator_targets")
+        joint_availability = _availability(snapshot, "joints")
         notes = []
         clock_ok = observation.clock in (None, _MCAP_CLOCK)
         if not isinstance(targets, Mapping) or not targets:
-            found = (
-                _paired(
-                    observation.observation_dir,
-                    "observations.mcap",
-                    "/robot/observation",
-                    "actuator_targets",
-                    observed,
+            if not clock_ok:
+                return _unknown(
+                    JOINT_TRACKING,
+                    "actuator_targets not available in this observation; sibling pairing "
+                    f"skipped for clock {observation.clock!r}",
                 )
-                if clock_ok
-                else None
+            found = _paired(
+                observation.observation_dir,
+                "observations.mcap",
+                "/robot/observation",
+                "actuator_targets",
+                observed,
             )
             if found is None:
                 return _unknown(
@@ -349,19 +355,21 @@ class T1HealthAdapter:
                     "actuator_targets not available in this observation or beside it "
                     "(observations.mcap)",
                 )
-            targets, target_time = found
+            targets, target_time, target_availability = found
             notes.append("actuator_targets from /robot/observation")
         if not isinstance(joints, Mapping) or not joints:
-            found = (
-                _paired(
-                    observation.observation_dir,
-                    "sim-observations.mcap",
-                    "/sim/observation",
-                    "joints",
-                    observed,
+            if not clock_ok:
+                return _unknown(
+                    JOINT_TRACKING,
+                    "joint positions not available in this observation; sibling pairing "
+                    f"skipped for clock {observation.clock!r}",
                 )
-                if clock_ok
-                else None
+            found = _paired(
+                observation.observation_dir,
+                "sim-observations.mcap",
+                "/sim/observation",
+                "joints",
+                observed,
             )
             if found is None:
                 return _unknown(
@@ -369,7 +377,7 @@ class T1HealthAdapter:
                     "joint positions not available in this observation or beside it "
                     "(sim-observations.mcap)",
                 )
-            joints, joint_time = found
+            joints, joint_time, joint_availability = found
             notes.append("joints from /sim/observation")
         errors: dict[str, float] = {}
         missing: list[str] = []
@@ -380,15 +388,30 @@ class T1HealthAdapter:
             joint = joints.get(name)
             position = joint.get("position") if isinstance(joint, Mapping) else None
             if _finite(target) and _finite(position):
-                errors[name] = abs(position - target)
+                try:
+                    error = abs(float(position) - float(target))
+                except OverflowError:
+                    missing.append(name)
+                    continue
+                if _finite(error):
+                    errors[name] = error
+                else:
+                    missing.append(name)
             else:
                 missing.append(name)
         if not errors:
             return _unknown(JOINT_TRACKING, "no joint has both a measured position and a target")
         worst = max(errors, key=errors.get)
+        max_error = errors[worst]
+        if max_error == 0.0:
+            rms_error = 0.0
+        else:
+            rms_error = max_error * math.sqrt(
+                sum((e / max_error) ** 2 for e in errors.values()) / len(errors)
+            )
         value = {
-            "max_abs_error_rad": errors[worst],
-            "rms_error_rad": math.sqrt(sum(e * e for e in errors.values()) / len(errors)),
+            "max_abs_error_rad": max_error,
+            "rms_error_rad": rms_error,
             "worst_joint": worst,
             "joints_compared": len(errors),
             "joints_missing": sorted(missing),
@@ -397,10 +420,7 @@ class T1HealthAdapter:
         partial_reasons = []
         if missing:
             partial_reasons.append(f"{len(missing)} target entries missing or invalid")
-        if (
-            _availability(snapshot, "actuator_targets") == "partial"
-            or _availability(snapshot, "joints") == "partial"
-        ):
+        if target_availability == "partial" or joint_availability == "partial":
             partial_reasons.append("some recorded joint or target entries were malformed")
         if partial_reasons:
             return HealthItemResult(
@@ -564,12 +584,14 @@ def _valid_numeric_reading(value) -> bool:
     if isinstance(value, list):
         return bool(value) and all(_finite(v) for v in value)
     if isinstance(value, Mapping):
-        return bool(value) and all(_valid_numeric_reading(v) for v in value.values())
+        return bool(value) and all(
+            isinstance(k, str) and k and _valid_numeric_reading(v) for k, v in value.items()
+        )
     return False
 
 
 def _robot_targets(directory: Path, filename: str, topic: str, key: str):
-    """Map time_ns -> (signal, time_ns) from a sibling recording, cached by file identity."""
+    """Map time_ns -> (signal, time_ns, availability) from a sibling recording."""
     for base in (directory, directory / "observation"):
         path = base / filename
         if path.is_file():
@@ -582,13 +604,13 @@ def _robot_targets(directory: Path, filename: str, topic: str, key: str):
         return _target_cache[cache_key]
     from livingproof_health.recording import read_mcap
 
-    table: dict[int, tuple[dict, int]] = {}
+    table: dict[int, tuple[dict, int, str | None]] = {}
     try:
         for sample in read_mcap(path, topic=topic):
             signal = _items(sample).get(key)
             time_ns = sample.get("time_ns")
             if isinstance(signal, Mapping) and signal and type(time_ns) is int and time_ns >= 0:
-                table[time_ns] = (dict(signal), time_ns)
+                table[time_ns] = (dict(signal), time_ns, _availability(sample, key))
     except Exception:  # unreadable evidence is missing data, not health
         return None
     if not table:

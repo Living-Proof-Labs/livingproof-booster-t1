@@ -273,7 +273,12 @@ def test_health_fixture_recordings_pair_actuator_targets_to_joints(simulator, tm
         assert item["unit"] == "rad"
         assert item["value"]["joints_compared"] == 23
         assert item["value"]["joints_missing"] == []
+        assert item["value"]["worst_joint"] in sim[0]["items"]["joints"]
         assert item["value"]["max_abs_error_rad"] >= 0
+        assert item["value"]["rms_error_rad"] >= 0
+        assert item["value"]["rms_error_rad"] <= item["value"]["max_abs_error_rad"] + 1e-12
+    assert tracked[0]["observed_at_ns"] == "0"
+    assert tracked[1]["observed_at_ns"] == "20000000"
     # Without a sibling robot recording, targets are missing: not healthy.
     assert _evaluate(sim[0])["joint_tracking"]["status"] == "unknown"
     # Round trip through the existing livingproof-health/1 reader.
@@ -333,6 +338,7 @@ def test_mismatched_clock_skips_sibling_pairing(tmp_path):
     sample = _sim(directory / "sim-observations.mcap")[0]
     tracking = _evaluate(sample, observation_dir=directory, clock="wall-clock")["joint_tracking"]
     assert tracking["status"] == "unknown"
+    assert "clock" in tracking["reason"] and "wall-clock" in tracking["reason"]
 
 
 # --- contacts ---------------------------------------------------------------------------
@@ -512,3 +518,139 @@ def test_stale_observation_is_marked_stale():
     assert items["upright"]["status"] == "stale"
     assert items["contacts"]["status"] == "stale"
     assert items["imu.gyro"]["status"] == "stale"
+
+
+# --- additional edge cases from independent review --------------------------------------
+
+
+def test_joint_tracking_handles_overflow_and_partial_availability():
+    base = _sim(DATA / "mujoco-t1-sim.mcap")[0]
+
+    # Difference overflow (1e308 - (-1e308) -> inf) must not crash evaluate_health.
+    diff_overflow = deepcopy(base)
+    diff_overflow["items"]["joints"]["Left_Hip_Pitch"] = {"position": -1e308, "velocity": 0.0}
+    diff_overflow["items"]["actuator_targets"] = {"Left_Hip_Pitch": 1e308}
+    assert _evaluate(diff_overflow)["joint_tracking"]["status"] == "unknown"
+
+    # Large finite error (1e200) must not overflow RMS squaring.
+    rms_large = deepcopy(base)
+    rms_large["items"]["joints"]["Left_Hip_Pitch"] = {"position": 1e200, "velocity": 0.0}
+    rms_large["items"]["actuator_targets"] = {"Left_Hip_Pitch": 0.0}
+    large_item = _evaluate(rms_large)["joint_tracking"]
+    assert large_item["status"] == "nominal"
+    assert large_item["value"]["max_abs_error_rad"] == pytest.approx(1e200)
+    assert large_item["value"]["rms_error_rad"] == pytest.approx(1e200)
+
+    # Partial availability on joints or actuator_targets marks joint_tracking partial.
+    for key in ("joints", "actuator_targets"):
+        partial = deepcopy(base)
+        partial["items"]["actuator_targets"] = {"Left_Hip_Pitch": 0.0}
+        partial["availability"][key] = "partial"
+        assert _evaluate(partial)["joint_tracking"]["status"] == "partial"
+
+    # Missing position or None joint entry counts as missing.
+    bad_joint = deepcopy(base)
+    bad_joint["items"]["joints"]["Left_Hip_Pitch"] = None
+    bad_joint["items"]["joints"]["Right_Knee_Pitch"] = {}
+    bad_joint["items"]["actuator_targets"] = {
+        "Left_Hip_Pitch": 0.0,
+        "Right_Knee_Pitch": 0.0,
+        "Waist": 0.0,
+    }
+    res = _evaluate(bad_joint)["joint_tracking"]
+    assert res["status"] == "partial"
+    assert res["value"]["joints_missing"] == ["Left_Hip_Pitch", "Right_Knee_Pitch"]
+
+
+def test_paired_partial_availability_and_observation_subdir(tmp_path, monkeypatch):
+    obs_dir = tmp_path / "observation"
+    obs_dir.mkdir()
+    (obs_dir / "observations.mcap").write_bytes((DATA / "mujoco-t1-robot.mcap").read_bytes())
+    sample = _sim(DATA / "mujoco-t1-sim.mcap")[0]
+    assert _evaluate(sample, observation_dir=tmp_path)["joint_tracking"]["status"] == "nominal"
+
+    # Simulate a paired sibling recording marked partial in availability.
+    monkeypatch.setattr(health_mod, "_target_cache", {})
+    monkeypatch.setattr(
+        health_mod,
+        "_paired",
+        lambda *_args: ({"Left_Hip_Pitch": 0.0}, sample["time_ns"], "partial"),
+    )
+    partial_paired = _evaluate(sample, observation_dir=tmp_path)["joint_tracking"]
+    assert partial_paired["status"] == "partial"
+    assert "malformed" in partial_paired["reason"]
+
+
+def test_tilt_upright_and_contacts_edge_cases():
+    # Invalid quaternions return None.
+    assert tilt_degrees({"w": 0.0, "x": 0.0, "y": 0.0, "z": 0.0}) is None
+    assert tilt_degrees({"w": float("nan"), "x": 0.0, "y": 0.0, "z": 0.0}) is None
+    assert tilt_degrees({"w": float("inf"), "x": 0.0, "y": 0.0, "z": 0.0}) is None
+    assert tilt_degrees({"w": True, "x": 0.0, "y": 0.0, "z": 0.0}) is None
+    assert tilt_degrees({"w": 1.0, "x": 0.0}) is None
+
+    # Fallen height takes precedence over missing tilt (attention, not partial).
+    fallen_no_tilt = deepcopy(_sim(DATA / "mujoco-t1-sim.mcap")[0])
+    fallen_no_tilt["items"]["base_pose"]["position"]["z"] = 0.25
+    fallen_no_tilt["items"]["base_pose"]["orientation"] = None
+    assert _evaluate(fallen_no_tilt)["upright"]["status"] == "attention"
+
+    # Contacts: unknown configuration with fallen height stays unknown; non-foot stays attention.
+    unknown_cfg_low = deepcopy(_sim(DATA / "mujoco-t1-sim.mcap")[0])
+    unknown_cfg_low["items"]["base_pose"]["position"]["z"] = 0.25
+    assert _evaluate(unknown_cfg_low, behavior={"configuration": "bad"})["contacts"]["status"] == (
+        "unknown"
+    )
+    unknown_cfg_trunk = deepcopy(unknown_cfg_low)
+    unknown_cfg_trunk["items"]["contacts"].append({"geom_a": "Trunk", "geom_b": "floor"})
+    assert _evaluate(unknown_cfg_trunk, behavior={"configuration": "bad"})["contacts"][
+        "status"
+    ] == ("attention")
+
+
+def test_real_robot_only_additional_edge_cases():
+    base = _sim(DATA / "mujoco-t1-sim.mcap")[0]
+
+    # Empty string mapping key, empty list/dict, and non-finite float are rejected.
+    bad = deepcopy(base)
+    bad["items"]["motor_torques"] = {"": 1.0}
+    bad["items"]["battery"] = []
+    bad["items"]["sensors"]["motor_temperatures"] = {}
+    bad["items"]["drive_status"] = {}
+    bad_items = _evaluate(bad)
+    assert bad_items["real.motor_torque"]["status"] == "unknown"
+    assert bad_items["real.battery"]["status"] == "unknown"
+    assert bad_items["real.motor_temperature"]["status"] == "unknown"
+    assert bad_items["real.drive_status"]["status"] == "unknown"
+
+    # Alternate aliases and scalar drive_status booleans work; integer fault codes stay unknown.
+    alt = deepcopy(base)
+    alt["items"]["battery_state"] = 72.0
+    alt["items"]["drive_status"] = True
+    alt["items"]["sensors"]["tau_est"] = 9.0  # Unitree-only key must not satisfy Booster T1
+    alt_items = _evaluate(alt)
+    assert alt_items["real.battery"]["status"] == "nominal"
+    assert alt_items["real.battery"]["value"] == 72.0
+    assert alt_items["real.drive_status"]["status"] == "nominal"
+    assert alt_items["real.motor_torque"]["status"] == "unknown"
+
+    fault_false = deepcopy(base)
+    fault_false["items"]["fault_code"] = False
+    assert _evaluate(fault_false)["real.drive_status"]["status"] == "attention"
+
+    fault_int = deepcopy(base)
+    fault_int["items"]["fault_code"] = 0
+    assert _evaluate(fault_int)["real.drive_status"]["status"] == "unknown"
+
+    # Direct adapter call with Inf and non-string mapping key.
+    direct = deepcopy(base)
+    direct["items"]["battery"] = float("inf")
+    direct["items"]["motor_torques"] = {123: 1.5}
+    direct_res = {
+        r.id: r
+        for r in T1HealthAdapter().evaluate(
+            HealthObservation(time_ns=direct["time_ns"], snapshot=direct)
+        )
+    }
+    assert direct_res["real.battery"].status == "unknown"
+    assert direct_res["real.motor_torque"].status == "unknown"
