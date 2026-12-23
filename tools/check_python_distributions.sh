@@ -30,7 +30,7 @@ for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_boos
   runtime="$temp/runtime-$name"
   (
     cd "$temp"
-    "$envdir/bin/python" -I - "$source" "$version" <<'PY'
+    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$source" "$version" <<'PY'
 import importlib.metadata as metadata
 import json
 from pathlib import Path
@@ -80,7 +80,7 @@ if hasattr(livingproof_robot, "validate_scenario_configs"):
     assert livingproof_robot.validate_scenario_configs("t1") == expected_scenarios
 print(f"Validated {len(scenario_configs)} packaged Booster T1 scenario configs.")
 PY
-    "$envdir/bin/python" -m lpl_t1.runtime "$runtime" --fetch --group playground --group menagerie
+    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -m lpl_t1.runtime "$runtime" --fetch --group playground --group menagerie
     LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - <<'PY'
 import math
 
