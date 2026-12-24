@@ -79,7 +79,7 @@ jobs:
         run: |
           docker compose run --rm --user "$(id -u):$(id -g)" packaging \
             bash tools/check_python_distributions.sh . dist "$VERSION"
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@4897f7d5d774ea2b04b699b3ef89c17b020e1657 # v1.4.0
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@0a24029c371def4a641e3b9d319dc7e378a5a2b4 # v1.4.3
         with:
           packages-dir: dist/
       - name: Recheck the pre-test seal and retain it as the original manifest
@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           test "$(sha256sum -- *.whl *.tar.gz)" = "$CHECKSUMS"
           printf '%s\n' "$CHECKSUMS" | cmp - SHA256SUMS
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@52add9b9c246d428f044557cbd1bcb989885604d # v10.0.50
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@97ae475ea624a7fd5f19ffe3f9ef5abdcac39269 # v10.0.54
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           assets: dist/*.whl dist/*.tar.gz dist/SHA256SUMS
