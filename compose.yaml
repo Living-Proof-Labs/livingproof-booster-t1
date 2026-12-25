@@ -4,7 +4,7 @@
 # so no job installs them. Renovate keeps this pin on the latest released image.
 services:
   packaging:
-    image: ghcr.io/living-proof-labs/livingproof:17.9.11-development@sha256:5a4b4a1b1ed37fc0f1a96253ce22b4c08ae7a5c951107180d997b59eb11bdcde
+    image: ghcr.io/living-proof-labs/livingproof:17.9.12-development@sha256:fbd0683a4a919c5d8df088e70fe5731ce8677ec3e1ef140e1277ff3f8cdc4e9e
     # CI runs this as the checkout owner (--user "$(id -u):$(id -g)") so the sync, the build and
     # the checks can write to the mounted checkout.
     working_dir: /workspace/t1

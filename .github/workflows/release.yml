@@ -24,7 +24,7 @@ jobs:
       github.event.workflow_run.head_sha == github.sha
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.25
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.26
     with:
       draft-release: true
   package:
@@ -79,7 +79,7 @@ jobs:
         run: |
           docker compose run --rm --user "$(id -u):$(id -g)" packaging \
             bash tools/check_python_distributions.sh . dist "$VERSION"
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@0a24029c371def4a641e3b9d319dc7e378a5a2b4 # v1.4.3
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@e0d704d024f725ce8be9f5a9b5408290aa90be89 # v1.4.4
         with:
           packages-dir: dist/
       - name: Recheck the pre-test seal and retain it as the original manifest
