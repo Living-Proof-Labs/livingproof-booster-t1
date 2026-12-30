@@ -63,7 +63,7 @@ def pinned(path: str, root: Path = ROOT) -> tuple[Path, str]:
 def _missing(kind: str, path: Path) -> FileNotFoundError:
     return FileNotFoundError(
         f"Pinned {kind} {path} is missing. Prepare the T1 runtime with "
-        f"`python -m lpl_t1.runtime <new directory> --fetch` and set {RUNTIME_ROOT_ENV} to it."
+        f"`python -m lpl_t1.runtime <new directory>` and set {RUNTIME_ROOT_ENV} to it."
     )
 
 

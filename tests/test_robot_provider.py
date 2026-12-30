@@ -79,11 +79,13 @@ def test_the_entry_point_is_declared_in_the_package_metadata():
     assert project["requires-python"] == ">=3.12"
 
 
-def test_runtime_fetches_through_the_local_pins():
-    """Asset download stays in this package. The runtime module does not import the simulator."""
+def test_runtime_materializes_offline_through_the_local_pins():
+    """Asset preparation stays offline in this package and does not import the simulator."""
     source = (ROOT / "src/lpl_t1/runtime.py").read_text(encoding="utf-8")
     assert "livingproof_sim_mujoco" not in source
-    assert "pins.fetch" in source
+    assert "pins.fetch" not in source
+    assert "validate_bundled_assets" in source
+    assert "materialize" in source
 
 
 def test_make_robot_takes_no_arguments_and_returns_a_fresh_robot():

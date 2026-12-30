@@ -377,9 +377,10 @@ def test_scenarios_workflow_is_manual_non_blocking_and_pinned():
     assert "Booster T1 scenario verification" not in test_wf
     assert "LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in text
     assert (
-        "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 "
-        "--fetch --group playground --group menagerie"
+        "post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime "
+        "/opt/livingproof-booster-t1"
     ) in text
+    assert "--fetch" not in text
     assert "/opt/livingproof-booster-t1/.cache/t1-model" in text
     assert "verify-action" in text
     assert "${{ env.RUNTIME_IMAGE }}" in text

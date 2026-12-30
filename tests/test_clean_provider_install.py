@@ -49,21 +49,59 @@ def test_clean_wheel_install_resolves_t1_without_the_simulator(tmp_path: Path):
     # runtime; unset it so importing the candidate wheel prepares a fresh runtime directory.
     prepare_env = os.environ.copy()
     prepare_env.pop("LIVINGPROOF_BOOSTER_T1_ROOT", None)
-    _run([str(python), "-I", "-m", "lpl_t1.runtime", str(runtime)], env=prepare_env)
-    cache = ROOT / ".cache"
-    assert cache.is_dir(), "the session fixture must have fetched the pins"
-    shutil.copytree(cache, runtime / ".cache")
+    prepare_script = textwrap.dedent(
+        """
+        import socket
+        import subprocess
+        import sys
+
+
+        def _block(*args, **kwargs):
+            raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+        socket.create_connection = _block
+        socket.getaddrinfo = _block
+        socket.socket.connect = _block
+        socket.socket.connect_ex = _block
+        socket.socket.sendto = _block
+        socket.socket.sendmsg = _block
+        subprocess.Popen = _block
+
+        from lpl_t1.runtime import main as runtime_main
+
+        assert runtime_main([sys.argv[1]]) == 0
+        """
+    )
+    _run([str(python), "-I", "-c", prepare_script, str(runtime)], env=prepare_env)
     expected_scenarios = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted((ROOT / "verifier" / "scenarios").glob("*.json"))
     }
     script = textwrap.dedent(
         """
+        import hashlib
         import importlib.metadata
         import json
         import math
+        import os
+        import socket
+        import subprocess
         import sys
         from pathlib import Path
+
+
+        def _block(*args, **kwargs):
+            raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+        socket.create_connection = _block
+        socket.getaddrinfo = _block
+        socket.socket.connect = _block
+        socket.socket.connect_ex = _block
+        socket.socket.sendto = _block
+        socket.socket.sendmsg = _block
+        subprocess.Popen = _block
 
         names = {dist.metadata["Name"] for dist in importlib.metadata.distributions()}
         assert "livingproof-sim-mujoco" not in names, sorted(names)
@@ -74,17 +112,19 @@ def test_clean_wheel_install_resolves_t1_without_the_simulator(tmp_path: Path):
         else:
             raise SystemExit("livingproof-sim-mujoco imported")
 
+        from lpl_t1 import pins
         from livingproof_robot import load_robot, validate_scenario_configs
 
+        runtime_root = Path(os.environ["LIVINGPROOF_BOOSTER_T1_ROOT"])
+        pins.verify(runtime_root)
         scenario_configs = validate_scenario_configs("t1")
         robot = load_robot("t1")
         model = robot.model()
         path = Path(model.path)
         assert path.is_file(), path
-        import hashlib
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         assert digest == model.sha256
-        assert path.is_relative_to(Path(os_root := __import__("os").environ["LIVINGPROOF_BOOSTER_T1_ROOT"]))
+        assert path.is_relative_to(runtime_root)
         sensors = {
             "sensors": {
                 "local_linvel": [0.0, 0.0, 0.0],

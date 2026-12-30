@@ -7,6 +7,6 @@ env:
   PYOPENGL_PLATFORM: osmesa
 tasks:
   runtime:
-    desc: Prepare a writable T1 runtime directory and fetch the pinned assets
+    desc: Prepare a writable T1 runtime directory offline from an installed package
     cmds:
-      - uv run python -m lpl_t1.runtime {{.DESTINATION}} --fetch
+      - uv run python -m lpl_t1.runtime {{.DESTINATION}}

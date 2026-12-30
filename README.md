@@ -17,9 +17,9 @@ Living Proof Labs does not train or tune controllers. A robot is validated only 
 | `manifest.json` | Robot manifest (`livingproof-robot-manifest/0.1`). It cites the profile, both configurations and every pinned asset. Its `adapter` field names `lpl_t1.robot:make_robot`. The package does not register a `[tool.livingproof]` adapter |
 | `configurations/playground.json` | MuJoCo Playground `t1_policy.onnx` on Playground's own T1 MJCF and `<position>` actuators. This is the policy `load_robot("t1")` runs |
 | `configurations/stock.json` | Booster's published booster_gym TorchScript profile (`deploy/models/T1.pt`). The provider does not load it. See below |
-| `pins.json` | Upstream model, policy and schema files by repository, commit and sha256. Nothing is vendored. No world and no scenario file |
+| `pins.json` | Upstream model, policy and schema files by repository, commit, bytes and sha256. Nothing is vendored in Git; build/packaging bundles verified copies into the sdist and wheel for offline runtime use. No world and no scenario file |
 | `runner.json` | Runner settings that are not part of a specification. There is no seed and no noise |
-| `src/lpl_t1/` | The `t1` provider: model description, policy and asset pins. Importing it loads no simulator |
+| `src/lpl_t1/` | The `t1` provider: model description, policy and offline asset verification/materialization. Importing it loads no simulator and performs no network access |
 | `pyproject.toml` | Depends on `livingproof-robot`, numpy and onnxruntime. It does not depend on `livingproof-sim-mujoco`. `uv.lock` records the registry builds |
 | `.github/workflows/test.yml` | Runs ruff and the full test suite on pull requests and on main, on ubuntu-24.04 and ubuntu-24.04-arm, then records one MuJoCo run of `t1` |
 
@@ -38,28 +38,30 @@ The test suite keeps a 100-tick regression of `PolicyRunner` against a committed
 ## Tasks
 
 ```
-uv sync && uv run pytest tests
+uv sync && uv run python tools/fetch_assets.py && uv run pytest tests
 uv run ruff check . && uv run ruff format --check .
 uv run pytest tests
 task runtime
 ```
 
-`task runtime` runs `python -m lpl_t1.runtime .cache/t1-runtime --fetch`.
+From a source checkout, `uv run python tools/fetch_assets.py` fetches and verifies the pinned upstream assets into `.cache/` before tests or builds. `task runtime` runs `python -m lpl_t1.runtime .cache/t1-runtime` against an installed wheel or source archive.
 
 ## Prepare an installed package
 
-A wheel includes the same robot, configurations, pin manifest and runner settings as the checkout. Before using an installed provider, prepare its writable runtime directory and fetch the pinned upstream assets:
+A wheel and source archive include the same robot, configurations, pin manifest, runner settings, and checksum-verified upstream assets as the checkout (fetched once at build time by `tools/fetch_assets.py` and bundled by `hatch_build.py`). Before using an installed provider, prepare its writable runtime directory offline:
 
 ```sh
-python -m lpl_t1.runtime /path/to/new-directory --fetch
+python -m lpl_t1.runtime /path/to/new-directory
 export LIVINGPROOF_BOOSTER_T1_ROOT=/path/to/new-directory
 ```
 
-The destination must be a new absolute directory outside the installed package. `--group` can limit the fetch. The recorded MuJoCo run fetches the `playground` and `menagerie` groups. Importing the provider does not download files.
+The destination must be a new absolute directory outside the installed package. Preparing and running make no network calls. The `--fetch` and `--group` flags are retained solely as deprecated compatibility flags for existing callers (unknown group names still fail validation, and all bundled groups are materialized offline). Importing the provider does not download files.
+
+The `specs` pin group remains pinned to `robot-capability-specs` `v2.3.0` (`57317e6`) and is fetched only at build/test time (then bundled in the wheel/sdist and materialized offline by `lpl_t1.runtime`) because `livingproof-scenario-parameters` ships only scenario schemas (not `specs/robots/*.schema.json`) and later `robot-capability-specs` releases remove `LICENSES/CC-BY-4.0.txt`.
 
 Official verification uses the recorded MuJoCo run in this repository's Test workflow. The shared livingproof image is unchanged.
 
 ## Rules
 
-- No generated files are committed: no downloaded models or policies, no run output.
+- No generated files are committed to Git: no downloaded models or policies, no run output.
 - Upstream licenses are honoured. The Playground MJCF and policy are Apache-2.0. This repository's own code is Apache-2.0.

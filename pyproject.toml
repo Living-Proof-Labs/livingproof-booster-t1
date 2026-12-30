@@ -57,6 +57,8 @@ packages = ["src/lpl_t1"]
 "configurations" = "lpl_t1/_runtime_data/configurations"
 "verifier/scenarios" = "lpl_t1/_scenarios"
 
+[tool.hatch.build.hooks.custom]
+
 # The robot provider the verifier loads by name: livingproof_robot.load_robot("t1").
 [project.entry-points."livingproof.robots"]
 t1 = "lpl_t1.robot:make_robot"

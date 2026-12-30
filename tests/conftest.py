@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import pytest
 
-from lpl_t1 import ROOT
-from lpl_t1.pins import fetch
+from lpl_t1 import ROOT, pins
 
 
 @pytest.fixture(scope="session", autouse=True)
 def pinned_files():
-    """Tests run against the real pinned upstream files, verified by sha256."""
-    fetch(ROOT)
+    """Tests run offline against staged pinned upstream files, verified by sha256."""
+    pins.verify(ROOT)

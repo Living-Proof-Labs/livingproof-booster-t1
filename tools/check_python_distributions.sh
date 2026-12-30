@@ -22,12 +22,73 @@ for package in lock["package"]:
     if package["source"].get("registry") != public:
         raise SystemExit(f"Unexpected registry source for {package['name']} in the tagged lock")
 PYTHON
+# Directly verify both archives carry every exact pinned asset before installing, so an
+# sdist install cannot silently fall back to fetching from GitHub.
+python3 - "$source" "$dist/livingproof_booster_t1-$version-py3-none-any.whl" \
+  "$dist/livingproof_booster_t1-$version.tar.gz" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import stat
+import sys
+import tarfile
+import zipfile
+
+repo, wheel, sdist = map(Path, sys.argv[1:4])
+pins_doc = json.loads((repo / "pins.json").read_text(encoding="utf-8"))
+expected = {
+    f"{group_name}/{rel_path}": (entry["bytes"], entry["sha256"])
+    for group_name, group in pins_doc["groups"].items()
+    for rel_path, entry in group["files"].items()
+}
+
+with zipfile.ZipFile(wheel) as zf:
+    infos = {info.filename: info for info in zf.infolist()}
+    expected_wheel = {f"lpl_t1/_assets/{key}" for key in expected}
+    actual_wheel_files = {
+        name for name, info in infos.items() if name.startswith("lpl_t1/_assets/") and not info.is_dir()
+    }
+    extra_wheel = sorted(actual_wheel_files - expected_wheel)
+    assert not extra_wheel, f"wheel has unexpected extra bundled assets: {extra_wheel}"
+    for key, (size, digest) in expected.items():
+        member = f"lpl_t1/_assets/{key}"
+        info = infos.get(member)
+        assert info is not None and not info.is_dir(), f"wheel missing bundled asset {member}"
+        mode = (info.external_attr >> 16) & 0o170000
+        assert mode != stat.S_IFLNK, f"wheel bundled asset is a symlink: {member}"
+        payload = zf.read(member)
+        assert len(payload) == size, f"wheel {member}: expected {size} bytes, got {len(payload)}"
+        assert hashlib.sha256(payload).hexdigest() == digest, f"wheel {member}: sha256 mismatch"
+
+with tarfile.open(sdist, "r:gz") as tf:
+    members = {m.name: m for m in tf.getmembers()}
+    prefix = sdist.name.removesuffix(".tar.gz")
+    asset_prefix = f"{prefix}/src/lpl_t1/_assets/"
+    expected_sdist = {f"{asset_prefix}{key}" for key in expected}
+    actual_sdist_files = {
+        name for name, member in members.items() if name.startswith(asset_prefix) and not member.isdir()
+    }
+    extra_sdist = sorted(actual_sdist_files - expected_sdist)
+    assert not extra_sdist, f"sdist has unexpected extra bundled assets: {extra_sdist}"
+    for key, (size, digest) in expected.items():
+        member_name = f"{asset_prefix}{key}"
+        member = members.get(member_name)
+        assert member is not None and member.isfile(), f"sdist missing bundled asset {member_name}"
+        extracted = tf.extractfile(member)
+        assert extracted is not None
+        payload = extracted.read()
+        assert len(payload) == size, f"sdist {member_name}: expected {size} bytes, got {len(payload)}"
+        assert hashlib.sha256(payload).hexdigest() == digest, f"sdist {member_name}: sha256 mismatch"
+print(f"Verified all {len(expected)} pinned assets inside wheel and sdist archives.")
+PY
+
 for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_booster_t1-$version.tar.gz"; do
   envdir="$(mktemp -d "$temp/venv.XXXXXX")"
   UV_PROJECT_ENVIRONMENT="$envdir" uv sync --project "$source" --locked --no-dev --no-install-project
-  uv pip install --python "$envdir/bin/python" --no-deps "$dist/$name"
+  env -u LPL_T1_ASSET_CACHE uv pip install --python "$envdir/bin/python" --no-deps "$dist/$name"
   uv pip check --python "$envdir/bin/python"
   runtime="$temp/runtime-$name"
+  compat_runtime="$temp/runtime-compat-$name"
   (
     cd "$temp"
     env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$source" "$version" <<'PY'
@@ -37,7 +98,7 @@ from pathlib import Path
 import sys
 
 import lpl_t1
-from lpl_t1 import ROOT
+from lpl_t1 import BUNDLED_ASSETS, ROOT
 
 source, expected = Path(sys.argv[1]), sys.argv[2]
 assert metadata.version("livingproof-booster-t1") == expected
@@ -52,6 +113,7 @@ for name in ("mujoco", "livingproof-sim", "livingproof-sim-mujoco"):
 environment = Path(sys.prefix).resolve()
 assert Path(lpl_t1.__file__).resolve().is_relative_to(environment), lpl_t1.__file__
 assert ROOT != source
+assert BUNDLED_ASSETS.is_dir(), BUNDLED_ASSETS
 for name in (
     "configurations/playground.json",
     "configurations/stock.json",
@@ -80,11 +142,57 @@ if hasattr(livingproof_robot, "validate_scenario_configs"):
     assert livingproof_robot.validate_scenario_configs("t1") == expected_scenarios
 print(f"Validated {len(scenario_configs)} packaged Booster T1 scenario configs.")
 PY
-    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -m lpl_t1.runtime "$runtime" --fetch --group playground --group menagerie
-    LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - <<'PY'
-import math
+    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$runtime" "$compat_runtime" <<'PY'
+import socket
+import subprocess
+import sys
 
+
+def _block_network(*args, **kwargs):
+    raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+socket.create_connection = _block_network
+socket.getaddrinfo = _block_network
+socket.socket.connect = _block_network
+socket.socket.connect_ex = _block_network
+socket.socket.sendto = _block_network
+socket.socket.sendmsg = _block_network
+subprocess.Popen = _block_network
+
+from lpl_t1.runtime import main as runtime_main
+
+assert runtime_main([sys.argv[1]]) == 0
+assert runtime_main([sys.argv[2], "--fetch", "--group", "playground", "--group", "menagerie"]) == 0
+PY
+    LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - "$runtime" <<'PY'
+import json
+import math
+from pathlib import Path
+import socket
+import subprocess
+import sys
+
+
+def _block_network(*args, **kwargs):
+    raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+socket.create_connection = _block_network
+socket.getaddrinfo = _block_network
+socket.socket.connect = _block_network
+socket.socket.connect_ex = _block_network
+socket.socket.sendto = _block_network
+socket.socket.sendmsg = _block_network
+subprocess.Popen = _block_network
+
+from lpl_t1 import pins
 from lpl_t1.robot import make_robot
+
+runtime = Path(sys.argv[1])
+groups = json.loads((runtime / "pins.json").read_text(encoding="utf-8"))["groups"].values()
+verified = pins.verify(runtime)
+assert len(verified) == sum(len(group["files"]) for group in groups)
 
 robot = make_robot()
 model = robot.model()
@@ -101,6 +209,7 @@ if list(targets) != list(model.actuators) or len(targets) != 23:
     raise SystemExit(f"expected 23 actuator targets, got {list(targets)}")
 if not all(type(value) is float and math.isfinite(value) for value in targets.values()):
     raise SystemExit("actuator targets must be finite floats")
+print(f"Verified offline prepare, {len(verified)} pinned assets, and 23 finite actuator targets.")
 PY
   )
 done

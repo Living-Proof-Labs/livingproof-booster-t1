@@ -120,15 +120,15 @@ def test_renovate_tracks_the_overlay_image_version_and_digest():
 
 
 def test_the_image_build_prepares_the_t1_runtime_inside_the_image():
-    """Overlay step sets LIVINGPROOF_BOOSTER_T1_ROOT and unsets it during runtime fetch."""
+    """Overlay step sets LIVINGPROOF_BOOSTER_T1_ROOT and prepares it offline without --fetch."""
     with_ = _step("Add the T1 robot to the pinned")["with"]
     assert "LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1" in with_["env"].splitlines()
     post_install = with_["post-install"]
     assert (
-        "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch"
-        in post_install
+        post_install
+        == "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1"
     )
-    assert "--group playground" in post_install and "--group menagerie" in post_install
+    assert "--fetch" not in post_install and "--group" not in post_install
     assert "/opt/livingproof-booster-t1/.cache/t1-model" in with_["writable-dirs"].split()
 
 

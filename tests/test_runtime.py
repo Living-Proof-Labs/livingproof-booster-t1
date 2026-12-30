@@ -1,28 +1,44 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Wheel runtime preparation copies the bundled release and can fetch selected groups."""
+"""Wheel runtime preparation copies the bundled release and materializes assets offline."""
 
-from pathlib import Path
+import hashlib
+import json
 
 import pytest
 
 from lpl_t1 import ROOT, _runtime_root, runtime
 
 
+def _entry(body: bytes) -> dict[str, object]:
+    return {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}
+
+
 @pytest.fixture
 def installed_data(tmp_path, monkeypatch):
     root = tmp_path / "installed" / "_runtime_data"
+    assets = tmp_path / "installed" / "_assets"
     (root / "configurations").mkdir(parents=True)
     (root / "robot.json").write_text('{"id":"booster-t1"}\n', encoding="utf-8")
     (root / "configurations" / "playground.json").write_text(
         '{"name":"playground"}\n', encoding="utf-8"
     )
-    (root / "pins.json").write_text(
-        '{"groups":{"playground":{"dest":".cache/playground","files":{"model.xml":{}}},'
-        '"menagerie":{"dest":".cache/menagerie","files":{"mesh.stl":{}}},'
-        '"booster_gym":{"dest":".cache/booster_gym","files":{"T1.pt":{}}}}}\n',
-        encoding="utf-8",
-    )
+    payloads = {
+        "playground": ("model.xml", b"<mujoco/>"),
+        "menagerie": ("mesh.stl", b"mesh-bytes"),
+        "booster_gym": ("T1.pt", b"pt-bytes"),
+    }
+    groups = {}
+    for group_name, (filename, body) in payloads.items():
+        groups[group_name] = {
+            "dest": f".cache/{group_name}",
+            "files": {filename: _entry(body)},
+        }
+        asset_path = assets / group_name / filename
+        asset_path.parent.mkdir(parents=True, exist_ok=True)
+        asset_path.write_bytes(body)
+    (root / "pins.json").write_text(json.dumps({"groups": groups}) + "\n", encoding="utf-8")
     monkeypatch.setattr(runtime, "_BUNDLED_ROOT", root)
+    monkeypatch.setattr(runtime, "BUNDLED_ASSETS", assets)
     yield root
 
 
@@ -41,6 +57,9 @@ def test_prepare_copies_exact_first_party_data_to_a_new_runtime(installed_data, 
             assert (
                 destination / path.relative_to(installed_data)
             ).read_bytes() == path.read_bytes()
+    assert (destination / ".cache" / "playground" / "model.xml").read_bytes() == b"<mujoco/>"
+    assert (destination / ".cache" / "menagerie" / "mesh.stl").read_bytes() == b"mesh-bytes"
+    assert (destination / ".cache" / "booster_gym" / "T1.pt").read_bytes() == b"pt-bytes"
     assert destination.stat().st_mode & 0o200
     with pytest.raises(FileExistsError):
         runtime.prepare(destination)
@@ -53,30 +72,25 @@ def test_relocated_runtime_refuses_mismatched_release_data(installed_data, tmp_p
         _runtime_root(installed_data, ROOT, str(root))
 
 
-def test_prepare_only_requests_pins_when_explicitly_enabled(installed_data, monkeypatch, tmp_path):
-    from lpl_t1 import pins
+def test_prepare_accepts_deprecated_fetch_and_group_flags_offline(installed_data, tmp_path):
+    without_flag = runtime.prepare(tmp_path / "without-fetch")
+    with_flag = runtime.prepare(tmp_path / "with-fetch", fetch=True)
+    with_groups = runtime.prepare(
+        tmp_path / "with-groups", fetch=True, groups=["menagerie", "playground"]
+    )
+    for destination in (without_flag, with_flag, with_groups):
+        assert (destination / ".cache" / "playground" / "model.xml").read_bytes() == b"<mujoco/>"
+        assert (destination / ".cache" / "menagerie" / "mesh.stl").read_bytes() == b"mesh-bytes"
+        assert (destination / ".cache" / "booster_gym" / "T1.pt").read_bytes() == b"pt-bytes"
 
-    fetched: list[Path] = []
-    monkeypatch.setattr(pins, "fetch", fetched.append)
-    runtime.prepare(tmp_path / "without-fetch")
-    destination = runtime.prepare(tmp_path / "with-fetch", fetch=True)
-    assert fetched == [destination]
-
-
-def test_fetch_can_limit_itself_to_named_groups(installed_data, monkeypatch, tmp_path):
-    from lpl_t1 import pins
-
-    seen: list[list[str]] = []
-
-    def fetch(root):
-        seen.append(sorted(pins.load_pins(root)["groups"]))
-        return []
-
-    monkeypatch.setattr(pins, "fetch", fetch)
-    runtime.prepare(tmp_path / "some", fetch=True, groups=["menagerie", "playground"])
-    assert seen == [["menagerie", "playground"]]
+    missing_dest = tmp_path / "missing"
     with pytest.raises(ValueError, match="Unknown pin group"):
-        runtime.prepare(tmp_path / "missing", fetch=True, groups=["not-a-group"])
+        runtime.prepare(missing_dest, fetch=True, groups=["not-a-group"])
+    assert not missing_dest.exists()
+
+    with pytest.raises(SystemExit) as exc:
+        runtime.main([str(tmp_path / "bad-cli"), "--group", "playground"])
+    assert exc.value.code == 2
 
 
 def test_prepare_refuses_an_installed_directory(installed_data, tmp_path):
