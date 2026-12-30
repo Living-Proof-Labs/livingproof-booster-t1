@@ -384,6 +384,28 @@ def test_scenarios_workflow_is_manual_non_blocking_and_pinned():
     assert "/opt/livingproof-booster-t1/.cache/t1-model" in text
     assert "verify-action" in text
     assert "${{ env.RUNTIME_IMAGE }}" in text
+    report_steps = doc["jobs"]["report"]["steps"]
+    step_names = [s.get("name") for s in report_steps]
+    merge_idx = step_names.index("Merge recorded scenario results")
+    assemble_idx = step_names.index("Assemble static report from recorded results")
+    overlay_idx = step_names.index("Assemble non-colliding scenario report overlay")
+    assert merge_idx < assemble_idx < overlay_idx
+    merge_step = report_steps[merge_idx]
+    assert "tools/scenario_preview.py merge-results" in merge_step["run"]
+    assert "$RUNNER_TEMP/t1-results-raw" in merge_step["run"]
+    assert "$RUNNER_TEMP/t1-results-merged" in merge_step["run"]
+    report_assemble = report_steps[assemble_idx]
+    assert report_assemble["uses"].startswith("Living-Proof-Labs/report-action@")
+    assert report_assemble["with"] == {
+        "results-dir": "${{ runner.temp }}/t1-results-merged",
+        "rebuild-index": "true",
+        "output": "${{ runner.temp }}/scenario-report",
+        "image": "${{ env.RUNTIME_IMAGE }}",
+    }
+    assert "results index rebuild" not in text
+    assert "report assemble" not in text
+    overlay_step = report_steps[overlay_idx]
+    assert '--report-dir "$RUNNER_TEMP/scenario-report"' in overlay_step["run"]
 
 
 def test_renovate_tracks_scenarios_runtime_image():
