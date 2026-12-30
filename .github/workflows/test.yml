@@ -32,6 +32,8 @@ jobs:
         run: |
           docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync ruff check .
           docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync ruff format --check .
+      - name: Fetch and verify pinned upstream assets for tests
+        run: docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync python tools/fetch_assets.py
       - name: Test
         run: docker compose run --rm --user "$(id -u):$(id -g)" packaging uv run --no-sync pytest tests
       # The same build and archive checks the release and the PyPI receiver run, so a pull
@@ -57,8 +59,8 @@ jobs:
     # The job passes when a run is recorded, whatever its verdict.
     # The host runs the actions and the image runs the livingproof command: a container job leaves
     # github.action_path on the host, so verify-action cannot start in one.
-    # The image has the G1 runtime prepared and not the T1 runtime. This step fetches the pinned
-    # playground and menagerie groups into /opt/livingproof-booster-t1 and creates .cache/t1-model.
+    # The wheel bundles the checksum-verified pinned assets, so post-install prepares
+    # /opt/livingproof-booster-t1 offline and creates .cache/t1-model.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -85,7 +87,7 @@ jobs:
           wheel-dir: ${{ runner.temp }}/t1-wheel
           env: |
             LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
-          post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
+          post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1
           writable-dirs: /opt/livingproof-booster-t1/.cache/t1-model
       - name: Put the image command first on PATH
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@2eb39991b7e48c32b902124ec6b1a713b8331c68 # v17.9.29

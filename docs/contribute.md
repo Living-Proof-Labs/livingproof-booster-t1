@@ -69,11 +69,11 @@ receiver. The released shared Guidelines action verifies the original assets,
 and the receiver clean-installs them again
 before handing the unchanged bytes to PyPI Trusted Publishing.
 
-The Python package still uses the robot inputs from the corresponding tagged
-source checkout. The clean-install check loads the installed provider, prepares
-its runtime, and checks that control returns 23 finite actuator targets. It does
-not ship or change the upstream meshes, controllers, or files that describe a
-verification run.
+The Python package bundles the checksum-verified pinned upstream assets at build
+time via `hatch_build.py` and `tools/fetch_assets.py` (nothing is vendored in
+Git). The clean-install check inspects both archives for those assets, loads the
+installed provider, prepares its runtime strictly offline, and checks that
+control returns 23 finite actuator targets.
 
 This path requires the reviewed registry lock from
 [#124](https://github.com/Living-Proof-Labs/livingproof-booster-t1/pull/124).

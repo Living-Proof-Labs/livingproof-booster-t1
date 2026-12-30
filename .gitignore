@@ -7,6 +7,7 @@ artifacts/
 .cache/
 # Downloaded models and controllers (fetched by pin, never committed)
 downloads/
+src/lpl_t1/_assets/
 # Documentation generator cache
 .zensical-cache/
 MUJOCO_LOG.TXT
