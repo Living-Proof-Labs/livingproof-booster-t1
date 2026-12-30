@@ -5,14 +5,14 @@ When building from a source distribution (or checkout) that already carries
 ``src/lpl_t1/_assets``, every file is verified locally via ``tools/fetch_assets.py``,
 mapped through ``force_include`` so VCS ignore rules cannot drop them, and no network
 call is attempted. Otherwise, ``tools/fetch_assets.py`` fetches and verifies the pinned
-files once at build time (honoring ``LPL_T1_ASSET_CACHE`` for read-only source mounts)
+files once at build time (honoring ``LPL_T1_ASSET_CACHE``, laid out as
+``$LPL_T1_ASSET_CACHE/<group["dest"]>/<path>``, for read-only source mounts)
 and maps them into ``_assets/<group>/<path>`` in the output archive.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 from pathlib import Path
 from typing import Any
@@ -45,8 +45,8 @@ class CustomBuildHook(BuildHookInterface):
         if version == "editable" or self.target_name not in {"wheel", "sdist"}:
             return
         root = Path(self.root)
-        pins_doc = json.loads((root / "pins.json").read_text(encoding="utf-8"))
         fetcher = _load_fetcher(root)
+        pins_doc = fetcher.load_pins(root)
         prefix = "lpl_t1/_assets" if self.target_name == "wheel" else "src/lpl_t1/_assets"
         force_include = build_data.setdefault("force_include", {})
         if fetcher.verify_bundled_tree(root, pins_doc):

@@ -29,6 +29,7 @@ python3 - "$source" "$dist/livingproof_booster_t1-$version-py3-none-any.whl" \
 import hashlib
 import json
 from pathlib import Path
+import stat
 import sys
 import tarfile
 import zipfile
@@ -42,10 +43,19 @@ expected = {
 }
 
 with zipfile.ZipFile(wheel) as zf:
-    names = set(zf.namelist())
+    infos = {info.filename: info for info in zf.infolist()}
+    expected_wheel = {f"lpl_t1/_assets/{key}" for key in expected}
+    actual_wheel_files = {
+        name for name, info in infos.items() if name.startswith("lpl_t1/_assets/") and not info.is_dir()
+    }
+    extra_wheel = sorted(actual_wheel_files - expected_wheel)
+    assert not extra_wheel, f"wheel has unexpected extra bundled assets: {extra_wheel}"
     for key, (size, digest) in expected.items():
         member = f"lpl_t1/_assets/{key}"
-        assert member in names, f"wheel missing bundled asset {member}"
+        info = infos.get(member)
+        assert info is not None and not info.is_dir(), f"wheel missing bundled asset {member}"
+        mode = (info.external_attr >> 16) & 0o170000
+        assert mode != stat.S_IFLNK, f"wheel bundled asset is a symlink: {member}"
         payload = zf.read(member)
         assert len(payload) == size, f"wheel {member}: expected {size} bytes, got {len(payload)}"
         assert hashlib.sha256(payload).hexdigest() == digest, f"wheel {member}: sha256 mismatch"
@@ -53,8 +63,15 @@ with zipfile.ZipFile(wheel) as zf:
 with tarfile.open(sdist, "r:gz") as tf:
     members = {m.name: m for m in tf.getmembers()}
     prefix = sdist.name.removesuffix(".tar.gz")
+    asset_prefix = f"{prefix}/src/lpl_t1/_assets/"
+    expected_sdist = {f"{asset_prefix}{key}" for key in expected}
+    actual_sdist_files = {
+        name for name, member in members.items() if name.startswith(asset_prefix) and not member.isdir()
+    }
+    extra_sdist = sorted(actual_sdist_files - expected_sdist)
+    assert not extra_sdist, f"sdist has unexpected extra bundled assets: {extra_sdist}"
     for key, (size, digest) in expected.items():
-        member_name = f"{prefix}/src/lpl_t1/_assets/{key}"
+        member_name = f"{asset_prefix}{key}"
         member = members.get(member_name)
         assert member is not None and member.isfile(), f"sdist missing bundled asset {member_name}"
         extracted = tf.extractfile(member)
@@ -71,6 +88,7 @@ for name in "livingproof_booster_t1-$version-py3-none-any.whl" "livingproof_boos
   env -u LPL_T1_ASSET_CACHE uv pip install --python "$envdir/bin/python" --no-deps "$dist/$name"
   uv pip check --python "$envdir/bin/python"
   runtime="$temp/runtime-$name"
+  compat_runtime="$temp/runtime-compat-$name"
   (
     cd "$temp"
     env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$source" "$version" <<'PY'
@@ -124,7 +142,7 @@ if hasattr(livingproof_robot, "validate_scenario_configs"):
     assert livingproof_robot.validate_scenario_configs("t1") == expected_scenarios
 print(f"Validated {len(scenario_configs)} packaged Booster T1 scenario configs.")
 PY
-    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$runtime" <<'PY'
+    env -u LIVINGPROOF_BOOSTER_T1_ROOT "$envdir/bin/python" -I - "$runtime" "$compat_runtime" <<'PY'
 import socket
 import subprocess
 import sys
@@ -145,6 +163,7 @@ subprocess.Popen = _block_network
 from lpl_t1.runtime import main as runtime_main
 
 assert runtime_main([sys.argv[1]]) == 0
+assert runtime_main([sys.argv[2], "--fetch", "--group", "playground", "--group", "menagerie"]) == 0
 PY
     LIVINGPROOF_BOOSTER_T1_ROOT="$runtime" "$envdir/bin/python" -I - "$runtime" <<'PY'
 import json

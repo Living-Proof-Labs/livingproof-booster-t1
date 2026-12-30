@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +65,38 @@ class SizeMismatch(Exception):
         super().__init__(f"{label}: expected {counts}, downloaded {actual} bytes")
 
 
+def _validate_https_url(url: object, label: str) -> str:
+    if not isinstance(url, str):
+        raise TypeError(f"Expected https:// URL for pinned asset {label!r}, got {url!r}")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Expected https:// URL for pinned asset {label!r}, got {url!r}")
+    return url
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_https_url(newurl, f"redirect from {req.full_url}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
+
+
 def _default_opener(url: str):
-    return urllib.request.urlopen(url, timeout=DEFAULT_TIMEOUT_SECONDS)
+    _validate_https_url(url, url)
+    return _OPENER.open(url, timeout=DEFAULT_TIMEOUT_SECONDS)
 
 
 def load_pins(root: Path) -> dict:
-    return json.loads((Path(root) / "pins.json").read_text(encoding="utf-8"))
+    path = Path(root) / "pins.json"
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError as error:
+        raise FileNotFoundError(f"Pins manifest is missing: {path}") from error
+    if not stat.S_ISREG(mode):
+        raise ValueError(f"Unsafe pins manifest {path}: expected a real regular file")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def sha256(path: Path) -> str:
@@ -140,9 +167,7 @@ def url_for(group: dict, path: str, entry: dict) -> str:
     url = entry.get("url") or (
         f"https://raw.githubusercontent.com/{group['repository']}/{group['commit']}/{path}"
     )
-    if not isinstance(url, str) or not url.startswith("https://"):
-        raise ValueError(f"Expected https:// URL for pinned asset {path!r}, got {url!r}")
-    return url
+    return _validate_https_url(url, path)
 
 
 def _ignore_retry_after(url: str, text: str, reason: str) -> None:
@@ -170,13 +195,14 @@ def _retry_after_seconds(url: str, exc: BaseException) -> float | None:
     if _RETRY_AFTER_INTEGER.fullmatch(text):
         try:
             seconds = int(text)
-        except ValueError:
+            seconds_float = float(seconds)
+        except (ValueError, OverflowError):
             _ignore_retry_after(url, text, "unparseable")
             return None
         if seconds < 0:
             _ignore_retry_after(url, text, "negative")
             return None
-        return float(seconds)
+        return seconds_float
     try:
         when = email.utils.parsedate_to_datetime(text)
     except (TypeError, ValueError, OverflowError):

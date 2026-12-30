@@ -42,10 +42,10 @@ def _seed_pinned_assets(target: Path) -> None:
     for group in pins_doc["groups"].values():
         for rel_path in group["files"]:
             src = ROOT / group["dest"] / rel_path
-            if src.is_file():
-                dst = target / group["dest"] / rel_path
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src, dst)
+            assert src.is_file(), f"missing staged asset {src}"
+            dst = target / group["dest"] / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
 
 
 @pytest.fixture

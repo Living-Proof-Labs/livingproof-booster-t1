@@ -381,13 +381,29 @@ def test_fetch_supports_readonly_source_via_cache_root_and_bounds_body(tmp_path,
         assert expected_dest.read_bytes() == body
         assert stat.S_IMODE(expected_dest.stat().st_mode) == 0o644
 
-        # Non-HTTPS URLs are refused.
+        # Non-HTTPS URLs and empty-netloc URLs are refused.
+        for bad_url in ("http://example.invalid/a.bin", "https:///a.bin"):
+            with pytest.raises(ValueError, match="https://"):
+                fetcher.url_for(
+                    {"repository": "o/r", "commit": "c"},
+                    "a.bin",
+                    {"url": bad_url},
+                )
+
+        # Redirects downgrading to http:// are refused.
+        import urllib.request
+
+        handler = fetcher._HttpsOnlyRedirectHandler()
+        req = urllib.request.Request("https://example.invalid/a.bin")
         with pytest.raises(ValueError, match="https://"):
-            fetcher.url_for(
-                {"repository": "o/r", "commit": "c"},
-                "a.bin",
-                {"url": "http://example.invalid/a.bin"},
-            )
+            handler.redirect_request(req, None, 302, "Found", {}, "http://example.invalid/b.bin")
+
+        # Huge numeric Retry-After does not raise OverflowError.
+        class _Err:
+            def __init__(self) -> None:
+                self.headers = {"Retry-After": "9" * 400}
+
+        assert fetcher._retry_after_seconds("https://example.invalid/a.bin", _Err()) is None
 
         # Oversized body stops reading at expected_bytes + 1 rather than draining unbounded data.
         monkeypatch.setattr(fetcher.time, "sleep", lambda _s: None)
@@ -462,3 +478,33 @@ def test_hatch_build_hook_force_includes_staged_assets_for_both_targets(tmp_path
         build_data: dict = {}
         hook.initialize("standard", build_data)
         assert build_data["force_include"] == {str(staged): f"{expected_prefix}/g/a.bin"}
+
+    # Editable installs and non-wheel/sdist targets are skipped without touching force_include.
+    for version, target in (("editable", "wheel"), ("standard", "custom")):
+        hook = hook_mod.CustomBuildHook(
+            root=str(tmp_path),
+            config={},
+            build_config=None,
+            metadata=None,
+            directory=str(tmp_path / "out"),
+            target_name=target,
+        )
+        build_data = {}
+        hook.initialize(version, build_data)
+        assert build_data == {}
+
+    # Relative LPL_T1_ASSET_CACHE is rejected before fetching.
+    staged.unlink()
+    staged.parent.rmdir()
+    staged.parent.parent.rmdir()
+    monkeypatch.setenv("LPL_T1_ASSET_CACHE", "relative/cache")
+    hook = hook_mod.CustomBuildHook(
+        root=str(tmp_path),
+        config={},
+        build_config=None,
+        metadata=None,
+        directory=str(tmp_path / "out"),
+        target_name="wheel",
+    )
+    with pytest.raises(ValueError, match="must be an absolute path"):
+        hook.initialize("standard", {})
