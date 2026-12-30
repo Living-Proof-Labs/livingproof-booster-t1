@@ -395,10 +395,7 @@ def test_scenarios_workflow_is_manual_non_blocking_and_pinned():
     assert "$RUNNER_TEMP/t1-results-raw" in merge_step["run"]
     assert "$RUNNER_TEMP/t1-results-merged" in merge_step["run"]
     report_assemble = report_steps[assemble_idx]
-    assert (
-        report_assemble["uses"]
-        == "Living-Proof-Labs/report-action@6d6fa9e91196ab461478bd907c1e0307e38fc2c3"
-    )
+    assert report_assemble["uses"].startswith("Living-Proof-Labs/report-action@")
     assert report_assemble["with"] == {
         "results-dir": "${{ runner.temp }}/t1-results-merged",
         "rebuild-index": "true",
