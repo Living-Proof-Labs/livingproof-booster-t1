@@ -17,7 +17,7 @@ Living Proof Labs does not train or tune controllers. A robot is validated only 
 | `manifest.json` | Robot manifest (`livingproof-robot-manifest/0.1`). It cites the profile, both configurations and every pinned asset. Its `adapter` field names `lpl_t1.robot:make_robot`. The package does not register a `[tool.livingproof]` adapter |
 | `configurations/playground.json` | MuJoCo Playground `t1_policy.onnx` on Playground's own T1 MJCF and `<position>` actuators. This is the policy `load_robot("t1")` runs |
 | `configurations/stock.json` | Booster's published booster_gym TorchScript profile (`deploy/models/T1.pt`). The provider does not load it. See below |
-| `pins.json` | Upstream model, policy and schema files by repository, commit, bytes and sha256. Nothing is vendored in Git; build/packaging bundles verified copies into the sdist and wheel for offline runtime use. No world and no scenario file |
+| `pins.json` | Upstream model and policy files by repository, commit, bytes and sha256. Nothing is vendored in Git; build/packaging bundles verified copies into the sdist and wheel for offline runtime use. No world and no scenario file |
 | `runner.json` | Runner settings that are not part of a specification. There is no seed and no noise |
 | `src/lpl_t1/` | The `t1` provider: model description, policy and offline asset verification/materialization. Importing it loads no simulator and performs no network access |
 | `pyproject.toml` | Depends on `livingproof-robot`, numpy and onnxruntime. It does not depend on `livingproof-sim-mujoco`. `uv.lock` records the registry builds |

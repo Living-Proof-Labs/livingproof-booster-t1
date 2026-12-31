@@ -59,12 +59,10 @@ def test_manifest_declares_walk_hallway_and_walk_corner_and_validates_against_th
     assert document["scenarios"] == DECLARED
     assert document["adapter"]["entry_point"] == "lpl_t1.robot:make_robot"
 
-    groups = json.loads((ROOT / "pins.json").read_text())["groups"]
-    assert "specs" not in groups
+    groups = json.loads((ROOT / "pins.json").read_text(encoding="utf-8"))["groups"]
+    assert all(name.strip().lower() != "specs" for name in groups)
     for group in groups.values():
-        repo = (
-            str(group.get("repository", "")).strip().lower().removesuffix("/").removesuffix(".git")
-        )
+        repo = str(group.get("repository", "")).strip().lower()
         assert "living-proof-labs/robot-capability-specs" not in repo
 
     _validate(document)
