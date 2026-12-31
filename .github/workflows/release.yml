@@ -137,3 +137,5 @@ jobs:
       release_tag: ${{ needs.release.outputs.git-tag }}
       release_version: ${{ needs.release.outputs.version }}
       release_commit: ${{ needs.release.outputs.commit }}
+      test_run_id: ${{ github.event.workflow_run.id }}
+      test_run_attempt: ${{ github.event.workflow_run.run_attempt }}

@@ -88,8 +88,12 @@ def _assert_workflow_inputs_are_delivery_only(workflows):
         # selection or a downstream integration/verification input.
         assert triggers["workflow_call"] == {
             "inputs": {
-                field: {"required": True, "type": "string"}
-                for field in ("release_tag", "release_version", "release_commit")
+                **{
+                    field: {"required": True, "type": "string"}
+                    for field in ("release_tag", "release_version", "release_commit")
+                },
+                "test_run_id": {"required": False, "type": "string", "default": ""},
+                "test_run_attempt": {"required": False, "type": "string", "default": ""},
             }
         }
         dispatch = triggers["workflow_dispatch"]

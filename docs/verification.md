@@ -31,3 +31,14 @@ mobile, keyboard navigation, deep-link reload and search for `playground`, and
 open a result. Check Documentation home, Source, Help and License destinations.
 Only then replace the README's pending source link with the verified live URL
 and coordinate the organization directory entry.
+
+## Versioned reports
+
+Each release publishes the tested T1 verification run at
+[Reports by version](https://docs.livingprooflabs.com/livingproof-booster-t1/reports/),
+with immutable per-version links at `/reports/<version>/index.html#run=<uuid>`
+alongside the rolling scenario overlay at `/scenarios/`. Earlier versions are
+carried forward from the live site using the default retention limit of 10
+versions and the 950 MB site size guard. Pull request preview deployments
+preserve the published versioned reports directory and do not alter release
+report links.

@@ -134,8 +134,10 @@ class ReleaseTests(unittest.TestCase):
         )
         steps = deploy["steps"]
         self.assertEqual(steps[-2]["name"], "Require current main inside deployment lock")
-        self.assertEqual(
-            steps[-5]["name"], "Require matching ID and name readback of the exact tar"
+        readback = next(
+            s
+            for s in steps
+            if s.get("name") == "Require matching ID and name readback of the exact tar"
         )
         self.assertFalse(any("checkout@" in s.get("uses", "") for s in steps))
         self.assertNotIn("/actions/artifacts/", str(steps))
@@ -159,7 +161,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotEqual(first["with"]["path"], retry["with"]["path"])
             self.assertIn(
                 f"steps.pages-{route}-retry.outputs.download-path",
-                steps[-5]["env"][f"{route.upper()}_READBACK"],
+                readback["env"][f"{route.upper()}_READBACK"],
             )
 
     def test_native_readback_rejects_wrong_or_missing_bytes_on_either_route(self):
@@ -167,7 +169,11 @@ class ReleaseTests(unittest.TestCase):
         import tempfile
 
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())["jobs"]
-        step = jobs["deploy"]["steps"][-5]
+        step = next(
+            s
+            for s in jobs["deploy"]["steps"]
+            if s.get("name") == "Require matching ID and name readback of the exact tar"
+        )
         for mode in [
             "valid",
             "missing-id",
@@ -276,6 +282,8 @@ class ReleaseTests(unittest.TestCase):
                 "release_tag": "${{ needs.release.outputs.git-tag }}",
                 "release_version": "${{ needs.release.outputs.version }}",
                 "release_commit": "${{ needs.release.outputs.commit }}",
+                "test_run_id": "${{ github.event.workflow_run.id }}",
+                "test_run_attempt": "${{ github.event.workflow_run.run_attempt }}",
             },
         )
         guard = next(
@@ -446,3 +454,75 @@ class ReleaseTests(unittest.TestCase):
         build_src = Path(build_mod.__file__).read_text()
         self.assertIn('"edition": "release" if release else "development"', build_src)
         self.assertIn('os.environ.get("RELEASE_TAG_CHECKOUT") == "true"', build_src)
+
+    def test_versioned_reports_publish_and_preserve_previous(self):
+        report_prefix = "Living-Proof-Labs/report-action@"
+        docs = yaml.safe_load((ROOT / ".github/workflows/docs.yml").read_text())
+        deploy_steps = docs["jobs"]["deploy"]["steps"]
+        publish_step = next(
+            s for s in deploy_steps if s.get("name") == "Publish versioned release reports"
+        )
+        self.assertTrue(publish_step["uses"].startswith(report_prefix))
+        pin = publish_step["uses"].removeprefix(report_prefix)
+        self.assertRegex(pin, r"\A[0-9a-f]{40}\Z")
+        self.assertEqual(
+            publish_step["with"]["output"], "${{ runner.temp }}/release-manual/reports"
+        )
+        self.assertEqual(publish_step["with"]["report-version"], "${{ inputs.release_version }}")
+        self.assertEqual(
+            publish_step["with"]["previous-site"],
+            "https://docs.livingprooflabs.com/livingproof-booster-t1/",
+        )
+        self.assertEqual(publish_step["with"]["upload-artifact"], "false")
+        for step_name in (
+            "Assemble release report viewer",
+            "Publish versioned release reports",
+            "Preserve published versioned reports",
+        ):
+            ra_step = next(s for s in deploy_steps if s.get("name") == step_name)
+            self.assertEqual(ra_step["uses"], f"{report_prefix}{pin}")
+            self.assertEqual(ra_step["with"]["reporter-version"], "5.23.0")
+            self.assertEqual(ra_step["with"]["results-version"], "4.11.3")
+
+        results_download = next(
+            s for s in deploy_steps if s.get("name") == "Download tested T1 verification results"
+        )
+        self.assertIn("download-artifact@", results_download["uses"])
+        self.assertEqual(
+            results_download["with"]["name"],
+            "t1-verify-results-${{ inputs.test_run_id }}-${{ inputs.test_run_attempt }}",
+        )
+        self.assertEqual(results_download["with"]["run-id"], "${{ inputs.test_run_id }}")
+
+        deploy_names = [s.get("name") for s in deploy_steps]
+        self.assertLess(
+            deploy_names.index("Publish versioned release reports"),
+            deploy_names.index("Assemble open PR previews"),
+        )
+        self.assertLess(
+            deploy_names.index("Preserve published versioned reports"),
+            deploy_names.index("Assemble open PR previews"),
+        )
+
+        previews = yaml.safe_load((ROOT / ".github/workflows/manual-previews.yml").read_text())
+        preview_steps = previews["jobs"]["publish-previews"]["steps"]
+        preserve = next(
+            s for s in preview_steps if s.get("name") == "Preserve published versioned reports"
+        )
+        self.assertEqual(preserve["uses"], f"{report_prefix}{pin}")
+        self.assertEqual(preserve["with"]["reporter-version"], "5.23.0")
+        self.assertEqual(preserve["with"]["results-version"], "4.11.3")
+        self.assertEqual(preserve["with"]["preserve-previous"], "true")
+        self.assertEqual(
+            preserve["with"]["previous-site"],
+            "https://docs.livingprooflabs.com/livingproof-booster-t1/",
+        )
+        self.assertEqual(
+            preserve["with"]["output"], "${{ github.workspace }}/artifacts/docs/html/reports"
+        )
+        self.assertEqual(preserve["with"]["upload-artifact"], "false")
+        preview_names = [s.get("name") for s in preview_steps]
+        self.assertLess(
+            preview_names.index("Preserve published versioned reports"),
+            preview_names.index("Assemble open PR previews over latest release"),
+        )
