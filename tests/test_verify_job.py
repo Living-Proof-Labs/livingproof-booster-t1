@@ -314,3 +314,14 @@ def test_renovate_tracks_versioned_report_images():
             dev_text = text.replace(f"{expected_version}@", f"{expected_version}-development@")
             py_pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
             assert not re.search(py_pattern, dev_text)
+    allowed_rules = [
+        rule
+        for rule in renovate.get("packageRules", [])
+        if rule.get("matchManagers") == ["custom.regex"]
+        and rule.get("matchDatasources") == ["docker"]
+        and rule.get("matchPackageNames") == ["ghcr.io/living-proof-labs/livingproof"]
+    ]
+    assert len(allowed_rules) == 1
+    allowed = re.compile(allowed_rules[0]["allowedVersions"].strip("/"))
+    assert allowed.fullmatch("17.9.38")
+    assert not allowed.fullmatch("17.9.38-development")

@@ -32,6 +32,19 @@
       ],
       "matchCurrentValue": "/^3\\.\\d+$/",
       "enabled": false
+    },
+    {
+      "description": "Keep custom-tracked Living Proof runtime images on stable, full release tags while -development continues to track its -development tag.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/living-proof-labs/livingproof"
+      ],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
     }
   ],
   "customManagers": [
