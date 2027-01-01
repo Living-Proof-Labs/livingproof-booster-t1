@@ -196,9 +196,7 @@ jobs:
           results-dir: ${{ runner.temp }}/t1-verify-results
           output: ${{ runner.temp }}/t1-release-viewer
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:17.9.36@sha256:4f11954dba220fd7c687505776359d7bf507995265c1e865d1965ee2182c21a8
-          reporter-version: '5.23.0'
-          results-version: '4.11.3'
+          image: ghcr.io/living-proof-labs/livingproof:17.9.38@sha256:aa55fafd0a217513e0d0e2b043611c279a13d8b15f6c41deebf5c7069b00e36d
       - name: Publish versioned release reports
         if: inputs.test_run_id != '' && inputs.test_run_attempt != ''
         uses: Living-Proof-Labs/report-action@5c1659a6217953783081a1ec156f6620f11bc3dc # v1.13.2
@@ -208,9 +206,7 @@ jobs:
           previous-site: https://docs.livingprooflabs.com/livingproof-booster-t1/
           output: ${{ runner.temp }}/release-manual/reports
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:17.9.36@sha256:4f11954dba220fd7c687505776359d7bf507995265c1e865d1965ee2182c21a8
-          reporter-version: '5.23.0'
-          results-version: '4.11.3'
+          image: ghcr.io/living-proof-labs/livingproof:17.9.38@sha256:aa55fafd0a217513e0d0e2b043611c279a13d8b15f6c41deebf5c7069b00e36d
       - name: Preserve published versioned reports
         if: inputs.test_run_id == '' || inputs.test_run_attempt == ''
         uses: Living-Proof-Labs/report-action@5c1659a6217953783081a1ec156f6620f11bc3dc # v1.13.2
@@ -219,9 +215,7 @@ jobs:
           previous-site: https://docs.livingprooflabs.com/livingproof-booster-t1/
           output: ${{ runner.temp }}/release-manual/reports
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:17.9.36@sha256:4f11954dba220fd7c687505776359d7bf507995265c1e865d1965ee2182c21a8
-          reporter-version: '5.23.0'
-          results-version: '4.11.3'
+          image: ghcr.io/living-proof-labs/livingproof:17.9.38@sha256:aa55fafd0a217513e0d0e2b043611c279a13d8b15f6c41deebf5c7069b00e36d
       - name: Assemble open PR previews
         id: assemble
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@804a7e16ac458d5003abd7231dd1b29f16463624 # v2.14.0
