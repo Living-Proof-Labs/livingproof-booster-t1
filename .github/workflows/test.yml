@@ -96,7 +96,7 @@ jobs:
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the t1 robot
         id: verify
-        uses: Living-Proof-Labs/verify-action@9d66f8aa627b06c34231fdcc9626b6608f4884df # v2.0.30
+        uses: Living-Proof-Labs/verify-action@d6d98f324c04b8140450b6108727eb0de084af8d # v2.0.32
         with:
           config: verifier/verifier.json
           output: ${{ runner.temp }}/t1-verify-results

@@ -212,7 +212,7 @@ jobs:
             --output-dir /out
       - name: Run verify-action with the t1 robot
         id: verify
-        uses: Living-Proof-Labs/verify-action@9d66f8aa627b06c34231fdcc9626b6608f4884df # v2.0.30
+        uses: Living-Proof-Labs/verify-action@d6d98f324c04b8140450b6108727eb0de084af8d # v2.0.32
         with:
           config: ${{ runner.temp }}/t1-config/${{ matrix.scenario }}.json
           evaluators: verifier/evaluator.json verifier/scenario-evaluator.json
@@ -274,7 +274,7 @@ jobs:
             --raw-dir "$RUNNER_TEMP/t1-results-raw" \
             --merged-dir "$RUNNER_TEMP/t1-results-merged"
       - name: Assemble static report from recorded results
-        uses: Living-Proof-Labs/report-action@cbcce6008aefadd93dd467b5d13ced9c967aaf75 # v1.14.0
+        uses: Living-Proof-Labs/report-action@ca017bc496544bfc6497ccb9eec06d45c83068ff # v1.14.3
         with:
           results-dir: ${{ runner.temp }}/t1-results-merged
           rebuild-index: 'true'
