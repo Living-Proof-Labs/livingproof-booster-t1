@@ -57,7 +57,7 @@ export LIVINGPROOF_BOOSTER_T1_ROOT=/path/to/new-directory
 
 The destination must be a new absolute directory outside the installed package. Preparing and running make no network calls. The `--fetch` and `--group` flags are retained solely as deprecated compatibility flags for existing callers (unknown group names still fail validation, and all bundled groups are materialized offline). Importing the provider does not download files.
 
-Robot contract schemas are validated from the installed `livingproof-scenario-parameters>=5.7.0` package (`robots/*.schema.json`, bundled under Apache-2.0); `pins.json` no longer keeps a `robot-capability-specs` `specs` group.
+Robot contract schemas are validated from the installed `livingproof-scenario-parameters>=6.0.0` package (`robots/*.schema.json`, bundled under Apache-2.0); `pins.json` no longer keeps a `robot-capability-specs` `specs` group.
 
 Official verification uses the recorded MuJoCo run in this repository's Test workflow. The shared livingproof image is unchanged.
 
