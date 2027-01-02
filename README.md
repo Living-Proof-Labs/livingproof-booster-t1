@@ -1,7 +1,6 @@
 # livingproof-booster-t1
 
-**Start here: documentation** — [manual source and build instructions](docs/index.md).
-The rendered manual is pending deployment verification.
+**Start here: documentation** — [rendered manual](https://docs.livingprooflabs.com/livingproof-booster-t1/) ([manual source](docs/index.md)).
 
 Living Proof Labs robot package: Booster Robotics T1 humanoid. It pins an official model and a published, ready-made walking controller, and registers that controller as the `t1` robot for `livingproof_robot.load_robot("t1")`.
 
