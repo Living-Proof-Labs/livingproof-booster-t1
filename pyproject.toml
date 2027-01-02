@@ -30,7 +30,7 @@ dev = [
     # The verify-job, Phase B catalog, and manifest tests resolve scenarios and robot contract
     # schemas from the installed catalog.
     # 5.7.0 bundles robots/*.schema.json (from specs/robots/) alongside the Phase B scenarios.
-    "livingproof-scenario-parameters>=5.7.0",
+    "livingproof-scenario-parameters>=6.0.0",
 ]
 
 [build-system]
